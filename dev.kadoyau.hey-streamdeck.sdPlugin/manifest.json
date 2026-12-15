@@ -8,7 +8,7 @@
 			"UUID": "dev.kadoyau.hey-streamdeck.now",
 			"Icon": "imgs/actions/now/icon",
 			"Tooltip": "ボタンにアニメーションを出す",
-			"PropertyInspectorPath": "ui/settings.html",
+			"PropertyInspectorPath": "ui/fps.html",
 			"Controllers": ["Keypad"],
 			"States": [
 				{
@@ -22,7 +22,7 @@
 			"UUID": "dev.kadoyau.hey-streamdeck.timeline",
 			"Icon": "imgs/actions/timeline/icon",
 			"Tooltip": "ダイヤルの画面に予定を横に並べる",
-			"PropertyInspectorPath": "ui/settings.html",
+			"PropertyInspectorPath": "ui/fps.html",
 			"Controllers": ["Encoder"],
 			"Encoder": {
 				"layout": "layouts/timeline.json",
