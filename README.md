@@ -2,7 +2,7 @@
 
 Stream Deck + のダイヤルに、HEY のカレンダーの予定を出す Stream Deck プラグイン。ダイヤル「タイムライン」が、画面（200×100）に予定を横に並べる。ダイヤルを回すと前後に動く。
 
-**37signals / HEY とは無関係の非公式ツールです。** HEY のロゴや画像は使っていません。
+37signals / HEY とは無関係の非公式ツールです。
 
 > HEY is a trademark of 37signals, LLC. This project is not affiliated with, endorsed by, or sponsored by 37signals.
 >
@@ -10,9 +10,9 @@ Stream Deck + のダイヤルに、HEY のカレンダーの予定を出す Stre
 
 ## 前提
 
-- Mac と、**Stream Deck +**（キー8、ダイヤル4、タッチ画面 800×100）。
-- **Stream Deck アプリ**（7.1 以上。作者は 7.6）。プラグインの Node.js 24 は、アプリが初回の起動で自動で取る。
-- **HEY CLI**（`hey`、作者は 1.4.0）を `~/.local/bin/hey` に入れ、`hey auth login` でログインしておく。予定はここから取る。パスを変えるなら `src/calendar/hey.ts` の `HEY_COMMAND`。
+- Mac と Stream Deck +（キー8、ダイヤル4、タッチ画面 800×100）。
+- Stream Deck アプリ（7.1 以上。7.6 で確認）。プラグインの Node.js 24 は、アプリが初回の起動で自動で取る。
+- HEY CLI（`hey`、1.4.0 で確認）を `~/.local/bin/hey` に入れ、`hey auth login` でログインしておく。予定はここから取る。パスを変えるなら `src/calendar/hey.ts` の `HEY_COMMAND`。
 - ビルドに Node.js 24 以上と npm。
 
 ## ビルド
@@ -75,13 +75,13 @@ UUID（`dev.kadoyau.hey-streamdeck`）は変えない。変えると、置いた
 
 ## 文字（フォント）
 
-ダイヤル画像の文字は、予定名の字だけを入れた小さなフォントを、取得のたびに**実行時に**作って使う（`src/calendar/font.ts`、`subset-font`）。元は macOS 標準の `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`。字が増えたときだけ作り直す。作るのは数十ms で、描画は1フレーム数ms。
+ダイヤル画像の文字は、予定名の字だけを入れた小さなフォントを、取得のたびに実行時に作って使う（`src/calendar/font.ts`、`subset-font`）。元は macOS 標準の `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`。字が増えたときだけ作り直す。作るのは数十ms で、描画は1フレーム数ms。
 
 作ったフォントは `bin/font-cache/` に置き、プロセスの終了時に消す。元のフォントも、部分集合も、このリポジトリには入れない（Arial Unicode は再配布できない）。元のフォントに字形が無い字（全角のかっこなど）は空白になる。
 
 ## 更新頻度の目安
 
-公式の Plugin Guidelines（https://docs.elgato.com/guidelines/stream-deck/plugins/）に、キーもタッチ画面も「プログラムからの呼び出しは最大で毎秒10回」とある（2026-12-15 に確認）。`setFeedback` と `setImage` の個別の上限や、超えたときの挙動は SDK の文書に無い。そのため既定は10。
+公式の Plugin Guidelines（https://docs.elgato.com/guidelines/stream-deck/plugins/）に、キーもタッチ画面も「プログラムからの呼び出しは最大で毎秒10回」とある。`setFeedback` と `setImage` の個別の上限や、超えたときの挙動は SDK の文書に無い。そのため既定は10。
 
 ## ログ
 
@@ -89,7 +89,7 @@ UUID（`dev.kadoyau.hey-streamdeck`）は変えない。変えると、置いた
 dev.kadoyau.hey-streamdeck.sdPlugin/logs/dev.kadoyau.hey-streamdeck.0.log
 ```
 
-1秒ごとに1行（`timeline` と `now`）。`sent` は送り終えた回数、`skipped` は前の描画か送信が終わっていない間に捨てたフレーム、`renderMs`/`maxRenderMs` はその1秒の描画時間の合計と最大、`sendMs`/`maxSendMs` は SDK が WebSocket へ渡すまでの時間（LCD に映った時刻ではない）、`rotates` は回した回数、`offsetMin` は見ている位置の現在からのずれ（分）。取得のたびに `hey fetch ok events=N ms=M` か `hey fetch failed reason=...` が出る。目安は AGENTS.md の「動作の確かめ方」。
+1秒ごとに1行（`timeline`）。`sent` は送り終えた回数、`skipped` は前の描画か送信が終わっていない間に捨てたフレーム、`renderMs`/`maxRenderMs` はその1秒の描画時間の合計と最大、`sendMs`/`maxSendMs` は SDK が WebSocket へ渡すまでの時間（LCD に映った時刻ではない）、`rotates` は回した回数、`offsetMin` は見ている位置の現在からのずれ（分）。取得のたびに `hey fetch ok events=N ms=M` か `hey fetch failed reason=...` が出る。目安は AGENTS.md の「動作の確かめ方」。
 
 ## テスト
 
