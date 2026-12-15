@@ -5,7 +5,11 @@ Stream Deck + のキーとダイヤルに、HEY のカレンダーの予定を�
 - キー「いま」: 今の予定（無ければ次の予定）の名前と残り時間、現在時刻、前後の予定の帯。
 - ダイヤル「タイムライン」: 画面（200×100）に予定を横に並べる。ダイヤルを回すと前後に動く。
 
-**37signals / HEY とは無関係の非公式ツールです。** HEY は 37signals の商標です。HEY のロゴや画像は使っていません。
+**37signals / HEY とは無関係の非公式ツールです。** HEY のロゴや画像は使っていません。
+
+> HEY is a trademark of 37signals, LLC. This project is not affiliated with, endorsed by, or sponsored by 37signals.
+>
+> HEY は 37signals, LLC の商標です。このプロジェクトは 37signals と提携しておらず、37signals の承認やスポンサーを受けたものではありません。Stream Deck は Corsair Memory, Inc.（Elgato）の商標です。
 
 ## 前提
 
