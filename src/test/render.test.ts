@@ -76,11 +76,11 @@ test("先の予定は、回すと窓に入ってくる", () => {
 });
 
 test("右上に、見ている位置の日付を出す", () => {
-	assert.equal(dateLabel(jst(12, 15, 12)), "12月15日(火)");
-	assert.equal(dateLabel(jst(12, 16, 0)), "12月16日(水)");
+	assert.equal(dateLabel(jst(12, 15, 12)), "12/15(火)");
+	assert.equal(dateLabel(jst(12, 16, 0)), "12/16(水)");
 	const base = { events, status: "ok" as const, nowMs: jst(12, 15, 12), fontFile: undefined };
-	assert.ok(timelineSvg({ ...base, offsetMin: 0 }).includes("12月15日(火)"));
-	assert.ok(timelineSvg({ ...base, offsetMin: 720 }).includes("12月16日(水)"));
+	assert.ok(timelineSvg({ ...base, offsetMin: 0 }).includes("12/15(火)"));
+	assert.ok(timelineSvg({ ...base, offsetMin: 720 }).includes("12/16(水)"));
 });
 
 test("短い予定も最小幅で描き、重なりの段は最小幅で数える", () => {

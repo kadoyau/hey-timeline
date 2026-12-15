@@ -26,8 +26,8 @@ export function clockLabel(ms: number): string {
 
 const WEEKDAYS = "日月火水木金土";
 
-// 「12月15日(火)」の形。
+// 「12/15(火)」の形。
 export function dateLabel(ms: number): string {
 	const { month, day } = jstParts(ms);
-	return `${month}月${day}日(${WEEKDAYS[new Date(ms + JST_OFFSET_MS).getUTCDay()]})`;
+	return `${month}/${day}(${WEEKDAYS[new Date(ms + JST_OFFSET_MS).getUTCDay()]})`;
 }

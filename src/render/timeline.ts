@@ -25,7 +25,7 @@ const BLOCK_HEIGHT = 32;
 // 短い予定でも、この幅（px）以上で描く。重なりの段の計算も、この幅で行う。
 export const MIN_BLOCK_PX = 16;
 const MIN_BLOCK_MS = (MIN_BLOCK_PX / PX_PER_MIN) * MINUTE_MS;
-const BAND_TOP = 74;
+const BAND_TOP = 70;
 const MAX_LANES = 3;
 
 export type TimelineView = {
@@ -124,9 +124,9 @@ export function timelineSvg(view: TimelineView): string {
 	// 下の帯: 中央の予定の名前と時刻。
 	let band = "";
 	if (focus !== undefined && view.status !== "loading" && view.status !== "error") {
-		const title = fitText(focus.title, 178, 14, 10);
+		const title = fitText(focus.title, 184, 18, 12);
 		const time = focus.allDay ? "終日" : `${clockLabel(focus.startMs)}–${clockLabel(focus.endMs)}`;
-		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="12" y="${BAND_TOP + 13}" font-family="${FAMILY}" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#f2f2f4">${xml(title.text)}</text><text x="12" y="${BAND_TOP + 24}" font-family="${FAMILY}" font-size="10" fill="#a3a3ad">${time}</text>`;
+		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="12" y="${BAND_TOP + 17}" font-family="${FAMILY}" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#f2f2f4">${xml(title.text)}</text><text x="12" y="${BAND_TOP + 29}" font-family="${FAMILY}" font-size="13" fill="#a3a3ad">${time}</text>`;
 	}
 
 	let overlay = "";
@@ -139,7 +139,7 @@ export function timelineSvg(view: TimelineView): string {
 	}
 	const stale = view.status === "stale" ? `<text x="6" y="14" font-family="${FAMILY}" font-size="9" font-weight="bold" fill="#f0a53a">! 古い</text>` : "";
 	// 見ている位置の日付。右上の目盛りに重なるので、背景色の板を敷く。
-	const dateText = `<rect x="136" y="0" width="64" height="17" fill="#1b1b1f"/><text x="196" y="13" text-anchor="end" font-family="${FAMILY}" font-size="10" fill="#d4d4da">${dateLabel(cursorMs)}</text>`;
+	const dateText = `<rect x="116" y="0" width="84" height="21" fill="#1b1b1f"/><text x="197" y="16" text-anchor="end" font-family="${FAMILY}" font-size="16" font-weight="bold" fill="#e8e8ec">${dateLabel(cursorMs)}</text>`;
 
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}" viewBox="0 0 ${TIMELINE_WIDTH} ${TIMELINE_HEIGHT}">
