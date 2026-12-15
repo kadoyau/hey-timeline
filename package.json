@@ -1,0 +1,22 @@
+{
+  "name": "hey-streamdeck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stream Deck + に HEY カレンダーのタイムラインを出す試作",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8",
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

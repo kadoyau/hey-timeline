@@ -1,0 +1,66 @@
+{
+	"Name": "HEY Calendar",
+	"Version": "0.1.0.0",
+	"Author": "kadoyau",
+	"Actions": [
+		{
+			"Name": "いま",
+			"UUID": "dev.kadoyau.hey-streamdeck.now",
+			"Icon": "imgs/actions/now/icon",
+			"Tooltip": "ボタンにアニメーションを出す",
+			"PropertyInspectorPath": "ui/fps.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/now/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		},
+		{
+			"Name": "タイムライン",
+			"UUID": "dev.kadoyau.hey-streamdeck.timeline",
+			"Icon": "imgs/actions/timeline/icon",
+			"Tooltip": "ダイヤルの画面に予定を横に並べる",
+			"PropertyInspectorPath": "ui/fps.html",
+			"Controllers": ["Encoder"],
+			"Encoder": {
+				"layout": "layouts/timeline.json",
+				"TriggerDescription": {
+					"Rotate": "時間を前後に動かす",
+					"Push": "割り当てなし",
+					"Touch": "割り当てなし",
+					"LongTouch": "割り当てなし"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/timeline/icon"
+				}
+			]
+		}
+	],
+	"Category": "HEY Calendar",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "ダイヤルに予定のタイムラインを出す試作。予定はダミー。",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"UUID": "dev.kadoyau.hey-streamdeck"
+}
