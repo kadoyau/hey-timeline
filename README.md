@@ -6,7 +6,7 @@ Stream Deck + のダイヤルに、HEY のカレンダーの予定を出す Stre
 
 > HEY is a trademark of 37signals, LLC. This project is not affiliated with, endorsed by, or sponsored by 37signals.
 >
-> HEY は 37signals, LLC の商標です。このプロジェクトは 37signals と提携しておらず、37signals の承認やスポンサーを受けたものではありません。Stream Deck は Corsair Memory, Inc.（Elgato）の商標です。
+> HEY は 37signals, LLC の商標です。このプロジェクトは 37signals と提携しておらず、37signals の承認やスポンサーを受けたものではありません。
 
 ## 前提
 
