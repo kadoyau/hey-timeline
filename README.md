@@ -1,6 +1,6 @@
 # HEY Calendar for Stream Deck
 
-Stream Deck + のボタン1つとダイヤル1つで、予定タイムラインの表示を試すプラグイン。予定はダミーで、ICS はまだ取らない。
+Stream Deck + のボタン1つとダイヤル1つで、予定タイムラインの表示を試すプラグイン。予定は HEY の ICS フィードから取る。
 
 ## 機種
 
@@ -19,7 +19,7 @@ npm install
 npm run build
 ```
 
-`npm run build` は型チェック、プラグインアイコンの生成、`dev.kadoyau.hey-streamdeck.sdPlugin/bin/plugin.js` の作成、タイムライン画像の自己検査を行う。ダイヤル画像の文字は、`/System/Library/Fonts/Supplemental/Arial Unicode.ttf` から `pyftsubset`（`brew install fonttools`）で作った小さなフォント（`bin/timeline-font.ttf`）を使う。全体を毎フレーム読むと描画が約160msかかるため。漢字は `src/render/` に書いた字だけ入るので、ICS の予定名を出す段階で字の集め方を決める必要がある。`@resvg/resvg-js` はバンドルせず、ビルドがプラグイン内の `node_modules` からリポジトリの `node_modules` へリンクする。プラグインのフォルダをリポジトリの外へ移すと、そのリンクは切れる。
+`npm run build` は型チェック、プラグインアイコンの生成、`bin/plugin.js` の作成、テスト（`npm test` と同じ）を行う。`@resvg/resvg-js` と `subset-font`（wasm を読む）はバンドルせず、ビルドがプラグイン内の `node_modules` からリポジトリの `node_modules` へリンクする。プラグインのフォルダをリポジトリの外へ移すと、そのリンクは切れる。
 
 ## 実機へ入れる
 
@@ -57,6 +57,22 @@ dev.kadoyau.hey-streamdeck.sdPlugin/logs/dev.kadoyau.hey-streamdeck.0.log
 
 色、文字の大きさ、動く速さは叩き台。HEY のサイトから画像やロゴは写していない。$A0 は全面の pixmap の上にタイトルと 136×54 の pixmap が載るので、枠いっぱいに描くために `layouts/timeline.json` の単一 pixmap を使っている。
 
-## まだやらないこと
+## ICS の設定
 
-ICS の URL は、知っている人なら誰でも読める秘密なので、コード、ログ、このリポジトリに書かない。取得も保存もしていない。URL はあとでプロパティインスペクタへ本人が貼る。
+プロパティインスペクタ（キーまたはダイヤルを選ぶと右に出る）の「ICS の URL」に、HEY の ICS フィードの URL を貼る。`webcal://` で始まっていてもよい。グローバル設定に入るので、キーとダイヤルのどちらかに貼れば両方に効く。取得の間隔は 5、10、15 分から選ぶ（初期値 10）。
+
+- URL は知っている人なら誰でも読める秘密の値。コード、ログ、このリポジトリに書かない。入力欄は伏せ字。グローバル設定は Stream Deck アプリが自分の保存先に平文で持つ。
+- ログに出るのは取得の成否、件数、時間、失敗の種類（http 404、timeout、network など）だけ。
+- 取得に失敗したら前回の予定を出し続け、ダイヤルに「! 古い」、キーに橙の「!」を出す。2分後に取り直す。最初から失敗したら「取得失敗」。
+- https だけ取得する（試験用に 127.0.0.1 と localhost の http も可）。
+- 表示は Asia/Tokyo。終日、時刻つき、繰り返し（RRULE、EXDATE、変更した回）に対応する。
+- 予定名の文字は、取り込むたびに、その字だけのフォントを実行時に作る（`src/calendar/font.ts`、`subset-font`）。元は Arial Unicode。字が増えたときだけ作り直す。作る時間は数十ms、描画は1フレーム数ms。元のフォントに字形が無い字（全角のかっこなど）は空白になる。
+- ダイヤルは前12時間、後24時間まで動く。
+
+## テスト
+
+```sh
+npm test
+```
+
+ダミーの ICS はコード内で作る（`src/test/fixture.ts`）。取得のテストは 127.0.0.1 の一時サーバを使い、本物の URL は使わない。

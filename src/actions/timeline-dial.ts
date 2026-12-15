@@ -7,7 +7,8 @@ import {
 } from "@elgato/streamdeck";
 
 import { type FramePump, startFramePump } from "../frame-pump";
-import { MINUTES_PER_TICK, timelinePng } from "../render/timeline";
+import { fonts, store } from "../calendar/runtime";
+import { MAX_OFFSET_MIN, MINUTES_PER_TICK, MIN_OFFSET_MIN, timelinePng } from "../render/timeline";
 import { type ProbeSettings, parseFps } from "../settings";
 
 export const TIMELINE_DIAL_UUID = "dev.kadoyau.hey-streamdeck.timeline";
@@ -40,7 +41,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		if (view === undefined) {
 			return;
 		}
-		view.offsetMin += ev.payload.ticks * MINUTES_PER_TICK;
+		view.offsetMin = Math.min(MAX_OFFSET_MIN, Math.max(MIN_OFFSET_MIN, view.offsetMin + ev.payload.ticks * MINUTES_PER_TICK));
 		this.pumps.get(ev.action.id)?.request("rotate");
 	}
 
@@ -70,7 +71,11 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 				name: "timeline",
 				place: `${action.coordinates.column},${action.coordinates.row}`,
 				fps: view.fps,
-				draw: () => timelinePng(view.offsetMin, performance.now(), view.fps),
+				draw: () => {
+					const nowMs = Date.now();
+					const snapshot = store.snapshot(nowMs);
+					return timelinePng({ events: snapshot.events, status: snapshot.status, nowMs, offsetMin: view.offsetMin, fontFile: fonts.path });
+				},
 				publish: (image) => action.setFeedback({ canvas: image }),
 				detail: () => ` offsetMin=${view.offsetMin}`,
 			}),

@@ -1,93 +1,143 @@
-import { fileURLToPath } from "node:url";
-
 import { Resvg } from "@resvg/resvg-js";
+
+import { FAMILY } from "../calendar/font";
+import type { CalEvent } from "../calendar/ics";
+import type { CalendarStatus } from "../calendar/store";
+import { MINUTE_MS, clockLabel } from "../calendar/time";
+import { colorFor, fitText, xml } from "./text";
 
 export const TIMELINE_WIDTH = 200;
 export const TIMELINE_HEIGHT = 100;
 export const WINDOW_MINUTES = 180;
 export const MINUTES_PER_TICK = 15;
+export const MIN_OFFSET_MIN = -12 * 60;
+export const MAX_OFFSET_MIN = 24 * 60;
 export const NOW_X = 64;
-export const TIMELINE_FONT = process.env.HEY_TIMELINE_FONT ?? fileURLToPath(new URL("./timeline-font.ttf", import.meta.url));
 
 const PX_PER_MIN = TIMELINE_WIDTH / WINDOW_MINUTES;
+const BLOCK_TOP = 38;
+const BLOCK_HEIGHT = 46;
+const MAX_LANES = 3;
 
-export type DummyEvent = {
-	title: string;
-	startMin: number;
-	endMin: number;
-	fill: string;
+export type TimelineView = {
+	events: readonly CalEvent[];
+	status: CalendarStatus;
+	nowMs: number;
+	offsetMin: number;
+	fontFile: string | undefined;
 };
 
-export const DUMMY_EVENTS: readonly DummyEvent[] = [
-	{ title: "移動", startMin: -50, endMin: -20, fill: "#d7c4a3" },
-	{ title: "集中", startMin: -5, endMin: 35, fill: "#e07a5f" },
-	{ title: "打合せ", startMin: 50, endMin: 80, fill: "#7ea8c4" },
-	{ title: "昼", startMin: 100, endMin: 130, fill: "#e2b656" },
-	{ title: "読書", startMin: 160, endMin: 210, fill: "#8eaa8b" },
-];
+type Placed = { event: CalEvent; lane: number };
 
-function xml(text: string): string {
-	return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+function placeLanes(events: readonly CalEvent[]): { placed: Placed[]; lanes: number } {
+	const laneEnds: number[] = [];
+	const placed: Placed[] = [];
+	for (const event of events) {
+		let lane = laneEnds.findIndex((end) => end <= event.startMs);
+		if (lane === -1) {
+			lane = laneEnds.length < MAX_LANES ? laneEnds.length : MAX_LANES - 1;
+		}
+		laneEnds[lane] = Math.max(laneEnds[lane] ?? 0, event.endMs);
+		placed.push({ event, lane });
+	}
+	return { placed, lanes: Math.max(1, laneEnds.length) };
 }
 
-function clockLabel(minute: number): string {
-	const day = 24 * 60;
-	const clock = (((12 * 60 + minute) % day) + day) % day;
-	const hour = Math.floor(clock / 60);
-	const min = clock % 60;
-	return `${hour}:${min.toString().padStart(2, "0")}`;
+function centered(lines: readonly string[]): string {
+	return lines
+		.map((line, index) => `<text x="100" y="${(54 + index * 18).toFixed(0)}" text-anchor="middle" font-family="${FAMILY}" font-size="${index === 0 ? 14 : 10}" fill="#6f675f">${xml(line)}</text>`)
+		.join("");
 }
 
-export function timelineSvg(offsetMin: number, nowMs: number, fps: number): string {
-	const pulse = 0.4 + 0.6 * Math.abs(Math.sin(nowMs / 280));
-	const viewStart = offsetMin - NOW_X / PX_PER_MIN;
-	const viewEnd = viewStart + WINDOW_MINUTES;
-	const firstMark = Math.floor(viewStart / 30) * 30;
+export function timelineSvg(view: TimelineView): string {
+	const cursorMs = view.nowMs + view.offsetMin * MINUTE_MS;
+	const viewStartMs = cursorMs - (NOW_X / PX_PER_MIN) * MINUTE_MS;
+	const viewEndMs = viewStartMs + WINDOW_MINUTES * MINUTE_MS;
+	const xOf = (ms: number): number => NOW_X + ((ms - cursorMs) / MINUTE_MS) * PX_PER_MIN;
+	const pulse = 0.4 + 0.6 * Math.abs(Math.sin(view.nowMs / 280));
+
+	// 30分ごとの目盛り。日本は固定で +9時間なので、正時は UTC の30分刻みと同じ位置になる。
 	const marks: string[] = [];
-	for (let minute = firstMark; minute <= viewEnd; minute += 30) {
-		const x = NOW_X + (minute - offsetMin) * PX_PER_MIN;
-		const hour = minute % 60 === 0;
-		marks.push(
-			`<line x1="${x.toFixed(1)}" y1="4" x2="${x.toFixed(1)}" y2="${hour ? 18 : 12}" stroke="#b7aea3" stroke-width="1"/>`,
-		);
+	for (let ms = Math.ceil(viewStartMs / (30 * MINUTE_MS)) * 30 * MINUTE_MS; ms <= viewEndMs; ms += 30 * MINUTE_MS) {
+		const x = xOf(ms);
+		const hour = new Date(ms).getUTCMinutes() === 0;
+		marks.push(`<line x1="${x.toFixed(1)}" y1="4" x2="${x.toFixed(1)}" y2="${hour ? 18 : 12}" stroke="#b7aea3" stroke-width="1"/>`);
 		if (hour) {
-			marks.push(
-				`<text x="${x.toFixed(1)}" y="30" text-anchor="middle" font-family="Arial Unicode MS" font-size="9" fill="#6f675f">${clockLabel(minute)}</text>`,
-			);
+			marks.push(`<text x="${x.toFixed(1)}" y="30" text-anchor="middle" font-family="${FAMILY}" font-size="9" fill="#6f675f">${clockLabel(ms)}</text>`);
 		}
 	}
 
-	const blocks = DUMMY_EVENTS.map((event) => {
-		const x = NOW_X + (event.startMin - offsetMin) * PX_PER_MIN;
-		const width = Math.max(8, (event.endMin - event.startMin) * PX_PER_MIN);
-		const title = width >= 28 ? `<text x="${(x + 4).toFixed(1)}" y="68" font-family="Arial Unicode MS" font-size="12" fill="#2a2420">${xml(event.title)}</text>` : "";
-		return `<rect x="${x.toFixed(1)}" y="38" width="${width.toFixed(1)}" height="48" rx="7" fill="${event.fill}"/>${title}`;
-	}).join("");
+	const visible = view.events.filter((event) => event.endMs > viewStartMs && event.startMs < viewEndMs);
+	const timed = visible.filter((event) => !event.allDay);
+	const allDay = visible.filter((event) => event.allDay);
+	const { placed, lanes } = placeLanes(timed);
+	const laneHeight = BLOCK_HEIGHT / lanes;
+	const fontSize = lanes === 1 ? 12 : lanes === 2 ? 10 : 8;
 
-	const offsetLabel = `${offsetMin > 0 ? "+" : ""}${offsetMin}分`;
+	const clips: string[] = [];
+	const blocks = placed
+		.map(({ event, lane }, index) => {
+			const x = xOf(event.startMs);
+			const width = Math.max(6, ((event.endMs - event.startMs) / MINUTE_MS) * PX_PER_MIN);
+			const y = BLOCK_TOP + lane * laneHeight;
+			const height = laneHeight - (lanes > 1 ? 2 : 0);
+			clips.push(`<clipPath id="b${index}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}"/></clipPath>`);
+			const label = width >= 24 ? fitText(event.title, width - 6, fontSize, fontSize) : { text: "", size: fontSize };
+			const text = label.text === "" ? "" : `<text x="${(x + 4).toFixed(1)}" y="${(y + height / 2 + fontSize * 0.35).toFixed(1)}" clip-path="url(#b${index})" font-family="${FAMILY}" font-size="${fontSize}" fill="#2a2420">${xml(label.text)}</text>`;
+			return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="6" fill="${colorFor(event.title)}"/>${text}`;
+		})
+		.join("");
+
+	// 終日の予定は、下の細い帯にする。
+	const allDayBars = allDay
+		.slice(0, 2)
+		.map((event, index) => {
+			const x = Math.max(0, xOf(event.startMs));
+			const right = Math.min(TIMELINE_WIDTH, xOf(event.endMs));
+			const y = 88 + index * 6;
+			const label = fitText(event.title, Math.max(0, right - x - 6), 5, 5);
+			return `<rect x="${x.toFixed(1)}" y="${y}" width="${Math.max(2, right - x).toFixed(1)}" height="5" rx="2" fill="${colorFor(event.title)}" opacity="0.8"/>${right - x > 30 ? `<text x="${(x + 3).toFixed(1)}" y="${y + 4}" font-family="${FAMILY}" font-size="5" fill="#2a2420">${xml(label.text)}</text>` : ""}`;
+		})
+		.join("");
+
+	let overlay = "";
+	if (view.status === "unset") {
+		overlay = centered(["URL未設定", "プロパティインスペクタで設定"]);
+	} else if (view.status === "loading") {
+		overlay = centered(["読み込み中"]);
+	} else if (view.status === "error") {
+		overlay = centered(["取得失敗"]);
+	} else if (visible.length === 0) {
+		overlay = centered(["予定なし"]);
+	}
+	const stale = view.status === "stale" ? `<text x="6" y="14" font-family="${FAMILY}" font-size="9" font-weight="bold" fill="#d9822b">! 古い</text>` : "";
+	const offsetLabel =
+		view.offsetMin === 0 ? "" : `<text x="196" y="14" text-anchor="end" font-family="${FAMILY}" font-size="9" fill="#6f675f">${view.offsetMin > 0 ? "+" : ""}${view.offsetMin}分</text>`;
+
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}" viewBox="0 0 ${TIMELINE_WIDTH} ${TIMELINE_HEIGHT}">
   <rect width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}" fill="#f4efe6"/>
   <g clip-path="url(#strip)">
     ${marks.join("")}
     ${blocks}
-    <rect x="${NOW_X - 1}" y="8" width="2" height="84" fill="#c23b2e" opacity="${pulse.toFixed(3)}"/>
+    ${allDayBars}
+    <rect x="${NOW_X - 1}" y="8" width="2" height="78" fill="#c23b2e" opacity="${pulse.toFixed(3)}"/>
   </g>
-  <text x="192" y="14" text-anchor="end" font-family="Arial Unicode MS" font-size="9" fill="#6f675f">${fps}fps ${xml(offsetLabel)}</text>
+  ${overlay}${stale}${offsetLabel}
   <defs>
     <clipPath id="strip"><rect width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}"/></clipPath>
+    ${clips.join("")}
   </defs>
 </svg>`;
 }
 
-export function timelinePng(offsetMin: number, nowMs: number, fps: number): string {
-	const svg = timelineSvg(offsetMin, nowMs, fps);
-	const png = new Resvg(svg, {
+export function timelinePng(view: TimelineView): string {
+	const png = new Resvg(timelineSvg(view), {
 		fitTo: { mode: "width", value: TIMELINE_WIDTH },
 		font: {
-			fontFiles: [TIMELINE_FONT],
+			fontFiles: view.fontFile === undefined ? [] : [view.fontFile],
 			loadSystemFonts: false,
-			defaultFontFamily: "Arial Unicode MS",
+			defaultFontFamily: FAMILY,
 		},
 		textRendering: 1,
 	})
@@ -95,10 +145,3 @@ export function timelinePng(offsetMin: number, nowMs: number, fps: number): stri
 		.asPng();
 	return `data:image/png;base64,${png.toString("base64")}`;
 }
-
-export function currentEvent(minute: number): { event: DummyEvent; remainingMin: number } | undefined {
-	const event = DUMMY_EVENTS.find((item) => item.startMin <= minute && minute < item.endMin);
-	return event === undefined ? undefined : { event, remainingMin: Math.ceil(event.endMin - minute) };
-}
-
-export { clockLabel };

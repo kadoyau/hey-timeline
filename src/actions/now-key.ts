@@ -6,6 +6,7 @@ import {
 } from "@elgato/streamdeck";
 
 import { type FramePump, startFramePump } from "../frame-pump";
+import { store } from "../calendar/runtime";
 import { nowKeySvg } from "../render/now-key";
 import { type ProbeSettings, parseFps } from "../settings";
 
@@ -31,7 +32,11 @@ export class NowKey extends SingletonAction<ProbeSettings> {
 				name: "now",
 				place: `${column},${row}`,
 				fps,
-				draw: () => nowKeySvg(performance.now(), fps),
+				draw: () => {
+						const nowMs = Date.now();
+						const snapshot = store.snapshot(nowMs);
+						return nowKeySvg({ events: snapshot.events, status: snapshot.status, nowMs });
+					},
 				publish: (image) => action.setImage(image),
 			}),
 		);
@@ -52,7 +57,11 @@ export class NowKey extends SingletonAction<ProbeSettings> {
 					name: "now",
 					place: `${column},${row}`,
 					fps,
-					draw: () => nowKeySvg(performance.now(), fps),
+					draw: () => {
+						const nowMs = Date.now();
+						const snapshot = store.snapshot(nowMs);
+						return nowKeySvg({ events: snapshot.events, status: snapshot.status, nowMs });
+					},
 					publish: (image) => action.setImage(image),
 				}),
 			);
