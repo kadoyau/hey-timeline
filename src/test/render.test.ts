@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { FontManager } from "../calendar/font";
+import { dateLabel } from "../calendar/time";
 import { keyLabel, nowKeySvg } from "../render/now-key";
 import { STATIC_TEXT } from "../render/text";
 import { TIMELINE_HEIGHT, TIMELINE_WIDTH, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
@@ -86,4 +87,12 @@ test("先の予定は、回すと窓に入ってくる", () => {
 	const visible = (offsetMin: number) => timelineSvg({ ...base, offsetMin }).includes("夜の予定");
 	assert.equal(visible(0), false, "21:00 は12:00の窓（約-36分〜+144分）に入らない");
 	assert.equal(visible(480), true);
+});
+
+test("右上に、見ている位置の日付を出す", () => {
+	assert.equal(dateLabel(jst(12, 15, 12)), "12月15日(火)");
+	assert.equal(dateLabel(jst(12, 16, 0)), "12月16日(水)");
+	const base = { events, status: "ok" as const, nowMs: jst(12, 15, 12), fontFile: undefined };
+	assert.ok(timelineSvg({ ...base, offsetMin: 0 }).includes("12月15日(火)"));
+	assert.ok(timelineSvg({ ...base, offsetMin: 720 }).includes("12月16日(水)"));
 });

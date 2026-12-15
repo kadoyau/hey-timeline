@@ -3,7 +3,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { FAMILY } from "../calendar/font";
 import type { CalEvent } from "../calendar/hey";
 import type { CalendarStatus } from "../calendar/store";
-import { MINUTE_MS, clockLabel } from "../calendar/time";
+import { MINUTE_MS, clockLabel, dateLabel } from "../calendar/time";
 import { colorFor, fitText, xml } from "./text";
 
 export const TIMELINE_WIDTH = 200;
@@ -113,8 +113,8 @@ export function timelineSvg(view: TimelineView): string {
 		overlay = centered(["予定なし"]);
 	}
 	const stale = view.status === "stale" ? `<text x="6" y="14" font-family="${FAMILY}" font-size="9" font-weight="bold" fill="#f0a53a">! 古い</text>` : "";
-	const offsetLabel =
-		view.offsetMin === 0 ? "" : `<text x="196" y="14" text-anchor="end" font-family="${FAMILY}" font-size="9" fill="#a3a3ad">${view.offsetMin > 0 ? "+" : ""}${view.offsetMin}分</text>`;
+	// 見ている位置の日付。右上の目盛りに重なるので、背景色の板を敷く。
+	const dateText = `<rect x="136" y="0" width="64" height="17" fill="#1b1b1f"/><text x="196" y="13" text-anchor="end" font-family="${FAMILY}" font-size="10" fill="#d4d4da">${dateLabel(cursorMs)}</text>`;
 
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}" viewBox="0 0 ${TIMELINE_WIDTH} ${TIMELINE_HEIGHT}">
@@ -125,7 +125,7 @@ export function timelineSvg(view: TimelineView): string {
     ${allDayBars}
     <rect x="${NOW_X - 1}" y="8" width="2" height="78" fill="#ff5a4d" opacity="${pulse.toFixed(3)}"/>
   </g>
-  ${overlay}${stale}${offsetLabel}
+  ${overlay}${stale}${dateText}
   <defs>
     <clipPath id="strip"><rect width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}"/></clipPath>
     ${clips.join("")}
