@@ -7,7 +7,7 @@
 			"Name": "いま",
 			"UUID": "dev.kadoyau.hey-streamdeck.now",
 			"Icon": "imgs/actions/now/icon",
-			"Tooltip": "ボタンにアニメーションを出す",
+			"Tooltip": "今の予定を出す。押すとダイヤルを現在に戻す",
 			"PropertyInspectorPath": "ui/fps.html",
 			"Controllers": ["Keypad"],
 			"States": [
@@ -27,9 +27,9 @@
 			"Encoder": {
 				"layout": "layouts/timeline.json",
 				"TriggerDescription": {
-					"Rotate": "時間を前後に動かす",
-					"Push": "割り当てなし",
-					"Touch": "割り当てなし",
+					"Rotate": "時間を前後に動かす（速く回すと大きく）",
+					"Push": "現在に戻す",
+					"Touch": "現在に戻す",
 					"LongTouch": "割り当てなし"
 				}
 			},

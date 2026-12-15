@@ -54,17 +54,17 @@ export function nowKeySvg(view: KeyView): string {
 		.join("");
 	const title = fitText(label.title, 128, 24, 13);
 	const detail = fitText(label.detail, 128, 18, 12);
-	const stale = view.status === "stale" ? `<circle cx="126" cy="16" r="9" fill="#d9822b"/><text x="126" y="21" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#fff">!</text>` : "";
+	const stale = view.status === "stale" ? `<circle cx="126" cy="16" r="9" fill="#f0a53a"/><text x="126" y="21" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17171b">!</text>` : "";
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
-  <rect width="144" height="144" rx="16" fill="#f3eee6"/>
-  <text x="72" y="21" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6f675f">${clockLabel(view.nowMs)}</text>
+  <rect width="144" height="144" rx="16" fill="#1b1b1f"/>
+  <text x="72" y="21" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#a3a3ad">${clockLabel(view.nowMs)}</text>
   <g clip-path="url(#frame)">
     ${blocks}
-    <rect x="${8 + BAND_NOW_X - 1}" y="28" width="3" height="48" fill="#c23b2e" opacity="${pulse.toFixed(3)}"/>
+    <rect x="${8 + BAND_NOW_X - 1}" y="28" width="3" height="48" fill="#ff5a4d" opacity="${pulse.toFixed(3)}"/>
   </g>
-  <text x="72" y="104" text-anchor="middle" font-family="sans-serif" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#2a2420">${xml(title.text)}</text>
-  <text x="72" y="132" text-anchor="middle" font-family="sans-serif" font-size="${detail.size.toFixed(1)}" fill="#6f675f">${xml(detail.text)}</text>
+  <text x="72" y="104" text-anchor="middle" font-family="sans-serif" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#f2f2f4">${xml(title.text)}</text>
+  <text x="72" y="132" text-anchor="middle" font-family="sans-serif" font-size="${detail.size.toFixed(1)}" fill="#a3a3ad">${xml(detail.text)}</text>
   ${stale}
   <defs>
     <clipPath id="frame"><rect x="8" y="28" width="128" height="48" rx="8"/></clipPath>

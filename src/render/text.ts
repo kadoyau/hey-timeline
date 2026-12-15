@@ -23,7 +23,7 @@ export function fitText(text: string, maxPx: number, maxSize: number, minSize: n
 	return { text: result, size };
 }
 
-const PALETTE = ["#d7c4a3", "#e07a5f", "#7ea8c4", "#e2b656", "#8eaa8b"] as const;
+const PALETTE = ["#e3cc9f", "#f28b72", "#8fbbd9", "#efc25f", "#9fc49c"] as const;
 
 export function colorFor(title: string): string {
 	let hash = 0;

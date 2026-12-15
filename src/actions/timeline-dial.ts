@@ -1,14 +1,16 @@
 import {
+	type DialDownEvent,
 	type DialRotateEvent,
 	type DidReceiveSettingsEvent,
 	SingletonAction,
+	type TouchTapEvent,
 	type WillAppearEvent,
 	type WillDisappearEvent,
 } from "@elgato/streamdeck";
 
 import { type FramePump, startFramePump } from "../frame-pump";
 import { fonts, store } from "../calendar/runtime";
-import { MAX_OFFSET_MIN, MINUTES_PER_TICK, MIN_OFFSET_MIN, timelinePng } from "../render/timeline";
+import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, timelinePng, tickMinutes } from "../render/timeline";
 import { type ProbeSettings, parseFps } from "../settings";
 
 export const TIMELINE_DIAL_UUID = "dev.kadoyau.hey-streamdeck.timeline";
@@ -16,20 +18,32 @@ const LAYOUT = "layouts/timeline.json";
 
 type DialView = {
 	offsetMin: number;
+	lastRotateMs: number;
 	fps: number;
 };
 
+// 「いま」のキーからも現在に戻せるよう、状態はモジュールで持つ。
+const pumps = new Map<string, FramePump>();
+const views = new Map<string, DialView>();
+
+export function resetTimelines(): void {
+	for (const [id, view] of views) {
+		view.offsetMin = 0;
+		pumps.get(id)?.request("rotate");
+	}
+}
+
 export class TimelineDial extends SingletonAction<ProbeSettings> {
 	override readonly manifestId = TIMELINE_DIAL_UUID;
-	private readonly pumps = new Map<string, FramePump>();
-	private readonly views = new Map<string, DialView>();
+	private readonly pumps = pumps;
+	private readonly views = views;
 
 	override async onWillAppear(ev: WillAppearEvent<ProbeSettings>): Promise<void> {
 		if (!ev.action.isDial()) {
 			return;
 		}
 		const action = ev.action;
-		const view = this.views.get(action.id) ?? { offsetMin: 0, fps: parseFps(ev.payload.settings.fps) };
+		const view = this.views.get(action.id) ?? { offsetMin: 0, lastRotateMs: 0, fps: parseFps(ev.payload.settings.fps) };
 		view.fps = parseFps(ev.payload.settings.fps);
 		this.views.set(action.id, view);
 		await action.setFeedbackLayout(LAYOUT);
@@ -41,8 +55,28 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		if (view === undefined) {
 			return;
 		}
-		view.offsetMin = Math.min(MAX_OFFSET_MIN, Math.max(MIN_OFFSET_MIN, view.offsetMin + ev.payload.ticks * MINUTES_PER_TICK));
+		const nowMs = performance.now();
+		const step = tickMinutes(nowMs - view.lastRotateMs);
+		view.lastRotateMs = nowMs;
+		view.offsetMin = Math.min(MAX_OFFSET_MIN, Math.max(MIN_OFFSET_MIN, view.offsetMin + ev.payload.ticks * step));
 		this.pumps.get(ev.action.id)?.request("rotate");
+	}
+
+	// 押し込みでも、タッチ画面のタップでも、現在に戻す。
+	override onDialDown(ev: DialDownEvent<ProbeSettings>): void {
+		this.reset(ev.action.id);
+	}
+
+	override onTouchTap(ev: TouchTapEvent<ProbeSettings>): void {
+		this.reset(ev.action.id);
+	}
+
+	private reset(id: string): void {
+		const view = this.views.get(id);
+		if (view !== undefined) {
+			view.offsetMin = 0;
+			this.pumps.get(id)?.request("rotate");
+		}
 	}
 
 	override onDidReceiveSettings(ev: DidReceiveSettingsEvent<ProbeSettings>): void {

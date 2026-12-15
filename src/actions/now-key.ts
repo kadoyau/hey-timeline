@@ -1,5 +1,6 @@
 import {
 	type DidReceiveSettingsEvent,
+	type KeyDownEvent,
 	SingletonAction,
 	type WillAppearEvent,
 	type WillDisappearEvent,
@@ -7,6 +8,7 @@ import {
 
 import { type FramePump, startFramePump } from "../frame-pump";
 import { store } from "../calendar/runtime";
+import { resetTimelines } from "./timeline-dial";
 import { nowKeySvg } from "../render/now-key";
 import { type ProbeSettings, parseFps } from "../settings";
 
@@ -15,6 +17,11 @@ export const NOW_KEY_UUID = "dev.kadoyau.hey-streamdeck.now";
 export class NowKey extends SingletonAction<ProbeSettings> {
 	override readonly manifestId = NOW_KEY_UUID;
 	private readonly pumps = new Map<string, FramePump>();
+
+	// 押すと、ダイヤルのタイムラインを現在に戻す。
+	override onKeyDown(_ev: KeyDownEvent<ProbeSettings>): void {
+		resetTimelines();
+	}
 
 	override async onWillAppear(ev: WillAppearEvent<ProbeSettings>): Promise<void> {
 		if (!ev.action.isKey()) {
