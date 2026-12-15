@@ -1,4 +1,4 @@
-import type { CalEvent } from "../calendar/ics";
+import type { CalEvent } from "../calendar/hey";
 import type { CalendarStatus } from "../calendar/store";
 import { MINUTE_MS, clockLabel } from "../calendar/time";
 import { colorFor, fitText, xml } from "./text";
@@ -17,9 +17,6 @@ function duration(minutes: number): string {
 
 // 今の予定を優先し、無ければ次の予定、無ければ「予定なし」。終日の予定は文字には出さない。
 export function keyLabel(view: KeyView): KeyLabel {
-	if (view.status === "unset") {
-		return { title: "URL未設定", detail: "設定欄に貼る" };
-	}
 	if (view.status === "loading") {
 		return { title: "読み込み中", detail: "" };
 	}

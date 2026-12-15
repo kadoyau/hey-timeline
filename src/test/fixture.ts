@@ -1,51 +1,51 @@
-// 固定の日付のダミー ICS。2026-12-15（火）12:00 JST を「いま」とする。
+import { writeFile } from "node:fs/promises";
+
+import type { CalEvent } from "../calendar/hey";
+
+// 2026-12-15（火）12:00 JST を「いま」とする。件名は架空。
 export const FIXTURE_NOW_MS = Date.UTC(2026, 11, 15, 3, 0, 0);
 
-const TOKYO = [
-	"BEGIN:VTIMEZONE",
-	"TZID:Asia/Tokyo",
-	"BEGIN:STANDARD",
-	"DTSTART:19700101T000000",
-	"TZOFFSETFROM:+0900",
-	"TZOFFSETTO:+0900",
-	"TZNAME:JST",
-	"END:STANDARD",
-	"END:VTIMEZONE",
+export const jst = (month: number, day: number, hour: number, minute = 0): number => Date.UTC(2026, month - 1, day, hour - 9, minute);
+
+const iso = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
+
+type Raw = { id: number; title: string; start: number; end: number };
+
+// `hey event week --json` と同じ形の出力。繰り返しは、同じ id で開始時刻が違う行になる。
+export function heyOutput(items: Raw[], extra: Record<string, unknown> = {}): string {
+	return JSON.stringify({
+		ok: true,
+		data: items.map((item) => ({
+			id: item.id,
+			title: item.title,
+			summary: item.title,
+			type: "Calendar::Event",
+			starts_at: iso(item.start),
+			ends_at: iso(item.end),
+			starts_at_time_zone: "Asia/Tokyo",
+			ends_at_time_zone: "Asia/Tokyo",
+			calendar: { id: 1 },
+			...extra,
+		})),
+		summary: `${items.length} events (this week)`,
+		breadcrumbs: [],
+	});
+}
+
+export const SAMPLE: Raw[] = [
+	{ id: 1, title: "定例", start: jst(12, 15, 10), end: jst(12, 15, 11) },
+	{ id: 2, title: "打合せ", start: jst(12, 15, 13), end: jst(12, 15, 14) },
+	{ id: 1, title: "定例", start: jst(12, 22, 10), end: jst(12, 22, 11) },
+	{ id: 3, title: "休暇", start: jst(12, 16, 0), end: jst(12, 18, 0) },
+	{ id: 4, title: "夜の予定", start: jst(12, 15, 21), end: jst(12, 15, 22) },
 ];
 
-function vevent(lines: string[]): string[] {
-	return ["BEGIN:VEVENT", "DTSTAMP:20261201T000000Z", ...lines, "END:VEVENT"];
+export function sampleEvents(): CalEvent[] {
+	return SAMPLE.map((item) => ({ id: `${item.id}@${item.start}`, title: item.title, startMs: item.start, endMs: item.end, allDay: item.end - item.start >= 86400000 }));
 }
 
-export function fixtureIcs(): string {
-	return [
-		"BEGIN:VCALENDAR",
-		"VERSION:2.0",
-		"PRODID:-//dummy//test//EN",
-		...TOKYO,
-		...vevent(["UID:a1", "DTSTART;TZID=Asia/Tokyo:20261215T130000", "DTEND;TZID=Asia/Tokyo:20261215T140000", "SUMMARY:打合せ"]),
-		...vevent(["UID:a2", "DTSTART:20261215T050000Z", "DTEND:20261215T060000Z", "SUMMARY:UTCの予定"]),
-		...vevent(["UID:a3", "DTSTART;TZID=America/New_York:20261215T090000", "DTEND;TZID=America/New_York:20261215T100000", "SUMMARY:NYの予定"]),
-		...vevent(["UID:a4", "DTSTART;VALUE=DATE:20261216", "DTEND;VALUE=DATE:20261218", "SUMMARY:休暇"]),
-		...vevent(["UID:a5", "DTSTART;TZID=Asia/Tokyo:20261215T150000", "DTEND;TZID=Asia/Tokyo:20261215T160000", "SUMMARY:中止", "STATUS:CANCELLED"]),
-		...vevent([
-			"UID:r1",
-			"DTSTART;TZID=Asia/Tokyo:20261201T100000",
-			"DTEND;TZID=Asia/Tokyo:20261201T110000",
-			"RRULE:FREQ=WEEKLY;BYDAY=TU",
-			"EXDATE;TZID=Asia/Tokyo:20261208T100000",
-			"SUMMARY:定例",
-		]),
-		...vevent([
-			"UID:r1",
-			"RECURRENCE-ID;TZID=Asia/Tokyo:20261215T100000",
-			"DTSTART;TZID=Asia/Tokyo:20261215T113000",
-			"DTEND;TZID=Asia/Tokyo:20261215T123000",
-			"SUMMARY:定例（変更）",
-		]),
-		"END:VCALENDAR",
-		"",
-	].join("\r\n");
+// 標準出力に決まった文字列を出す、偽の hey。
+export async function fakeHey(path: string, script: string): Promise<string> {
+	await writeFile(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+	return path;
 }
-
-export const jst = (month: number, day: number, hour: number, minute = 0): number => Date.UTC(2026, month - 1, day, hour - 9, minute);

@@ -6,11 +6,9 @@
 		<script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
 	</head>
 	<body>
-		<sdpi-item label="ICS の URL">
-			<sdpi-password setting="icsUrl" global placeholder="HEY の ICS フィードの URL を貼る"></sdpi-password>
-		</sdpi-item>
 		<sdpi-item label="取得の間隔（分）">
-			<sdpi-select setting="intervalMin" global default="10">
+			<sdpi-select setting="intervalMin" global default="5">
+				<option value="1">1</option>
 				<option value="5">5</option>
 				<option value="10">10</option>
 				<option value="15">15</option>

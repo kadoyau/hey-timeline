@@ -1,7 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
 
 import { FAMILY } from "../calendar/font";
-import type { CalEvent } from "../calendar/ics";
+import type { CalEvent } from "../calendar/hey";
 import type { CalendarStatus } from "../calendar/store";
 import { MINUTE_MS, clockLabel } from "../calendar/time";
 import { colorFor, fitText, xml } from "./text";
@@ -101,9 +101,7 @@ export function timelineSvg(view: TimelineView): string {
 		.join("");
 
 	let overlay = "";
-	if (view.status === "unset") {
-		overlay = centered(["URL未設定", "プロパティインスペクタで設定"]);
-	} else if (view.status === "loading") {
+	if (view.status === "loading") {
 		overlay = centered(["読み込み中"]);
 	} else if (view.status === "error") {
 		overlay = centered(["取得失敗"]);

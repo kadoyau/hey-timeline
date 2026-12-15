@@ -4,10 +4,10 @@ export type ProbeSettings = {
 	fps?: string;
 };
 
-// URL は秘密の値。ログにも他のどこにも出さない。
 export type GlobalSettings = {
-	icsUrl?: string;
 	intervalMin?: string;
+	// 旧版が保存した ICS の URL。値は読まず、あれば消すだけ。
+	icsUrl?: string;
 };
 
 export function parseFps(value: unknown): number {

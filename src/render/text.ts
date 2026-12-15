@@ -34,4 +34,4 @@ export function colorFor(title: string): string {
 }
 
 // 描画が固定で使う字。フォントに必ず入れる。
-export const STATIC_TEXT = "予定なし URL未設定 を設定 読み込み中 取得失敗 古い あと分時間から ! :0123456789+-…";
+export const STATIC_TEXT = "予定なし 読み込み中 取得失敗 古い あと分時間から ! :0123456789+-…";

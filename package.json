@@ -14,7 +14,6 @@
   "dependencies": {
     "@elgato/streamdeck": "^3.0.8",
     "@resvg/resvg-js": "^2.6.2",
-    "ical.js": "^2.2.1",
     "subset-font": "^2.10.0"
   },
   "devDependencies": {

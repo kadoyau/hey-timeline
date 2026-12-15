@@ -1,99 +1,72 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 
-import { IcsFetchError, fetchIcsText } from "../calendar/fetch";
+import { HeyError } from "../calendar/hey";
 import { CalendarStore } from "../calendar/store";
-import { FIXTURE_NOW_MS, fixtureIcs } from "./fixture";
+import { FIXTURE_NOW_MS, sampleEvents } from "./fixture";
 
-const SECRET = "secret-token-0123456789";
-
-function makeStore(fetchText: (url: string) => Promise<string>) {
+function makeStore(fetchEvents: () => Promise<ReturnType<typeof sampleEvents>>) {
 	const logs: string[] = [];
-	const store = new CalendarStore({ fetchText, now: () => FIXTURE_NOW_MS, log: (message) => logs.push(message) });
+	const store = new CalendarStore({ fetchEvents, now: () => FIXTURE_NOW_MS, log: (message) => logs.push(message) });
 	return { store, logs };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-test("URL が空なら unset、貼ると取得して ok になる", async () => {
-	const { store } = makeStore(async () => fixtureIcs());
-	store.configure({ url: "" });
-	assert.equal(store.snapshot(FIXTURE_NOW_MS).status, "unset");
-	store.configure({ url: `https://example.invalid/${SECRET}`, intervalMin: "5" });
-	assert.equal(store.snapshot(FIXTURE_NOW_MS).status, "loading");
+test("開始すると取得して ok になり、件数だけをログに出す", async () => {
+	const { store, logs } = makeStore(async () => sampleEvents());
+	assert.equal(store.snapshot(0).status, "loading");
+	store.start("10");
 	await settle();
-	const snapshot = store.snapshot(FIXTURE_NOW_MS);
-	assert.equal(snapshot.status, "ok");
-	assert.ok(snapshot.events.length >= 5);
+	assert.equal(store.snapshot(0).status, "ok");
+	assert.equal(store.snapshot(0).events.length, 5);
+	assert.ok(logs.some((line) => /hey fetch ok events=5 allDay=1 ms=\d+/.test(line)));
+	assert.ok(logs.every((line) => !line.includes("打合せ")));
 	store.stop();
 });
 
-test("失敗しても前回の予定を出し続け、stale にする。URL はログに出ない", async () => {
+test("失敗しても前回の予定を出し続け stale にする。最初から失敗なら error。ログは固定の語だけ", async () => {
 	let fail = false;
-	const { store, logs } = makeStore(async (url) => {
+	const { store, logs } = makeStore(async () => {
 		if (fail) {
-			throw new Error(`boom ${url}`);
+			throw new Error("secret-detail 打合せ");
 		}
-		return fixtureIcs();
+		return sampleEvents();
 	});
-	store.configure({ url: `https://example.invalid/${SECRET}` });
+	store.start();
 	await settle();
-	const count = store.snapshot(FIXTURE_NOW_MS).events.length;
 	fail = true;
 	await store.refresh();
-	const snapshot = store.snapshot(FIXTURE_NOW_MS);
-	assert.equal(snapshot.status, "stale");
-	assert.equal(snapshot.events.length, count);
-	assert.ok(logs.some((line) => line.includes("failed reason=parse")));
-	assert.ok(logs.every((line) => !line.includes(SECRET) && !line.includes("example.invalid")));
+	assert.equal(store.snapshot(0).status, "stale");
+	assert.equal(store.snapshot(0).events.length, 5);
+	assert.ok(logs.some((line) => line.includes("failed reason=unknown status=stale")));
+	assert.ok(logs.every((line) => !line.includes("secret-detail") && !line.includes("打合せ")));
 	store.stop();
-});
 
-test("最初から失敗したら error、URL を変えたら前の予定を捨てる", async () => {
-	const { store } = makeStore(async () => {
-		throw new IcsFetchError("network");
+	const first = makeStore(async () => {
+		throw new HeyError("exit", "1");
 	});
-	store.configure({ url: "https://example.invalid/a" });
+	first.store.start();
 	await settle();
-	assert.equal(store.snapshot(FIXTURE_NOW_MS).status, "error");
-	store.stop();
+	assert.equal(first.store.snapshot(0).status, "error");
+	assert.ok(first.logs.some((line) => line.includes("reason=exit 1")));
+	first.store.stop();
 });
 
-test("ローカルの HTTP サーバのダミー ICS を取得して解析できる。失敗の理由に URL は含まれない", async () => {
-	const server = createServer((request, response) => {
-		if (request.url === `/${SECRET}/feed.ics`) {
-			response.setHeader("content-type", "text/calendar");
-			response.end(fixtureIcs());
-			return;
-		}
-		response.statusCode = 404;
-		response.end("no");
+test("取得が重なっても同時に1つだけ走る", async () => {
+	let running = 0;
+	let peak = 0;
+	const { store } = makeStore(async () => {
+		running += 1;
+		peak = Math.max(peak, running);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		running -= 1;
+		return sampleEvents();
 	});
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-	try {
-		const ok = makeStore(fetchIcsText);
-		ok.store.configure({ url: `${base}/${SECRET}/feed.ics` });
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		assert.equal(ok.store.snapshot(FIXTURE_NOW_MS).status, "ok");
-		assert.ok(ok.logs.some((line) => /ics fetch ok events=\d+ ms=\d+/.test(line)));
-		ok.store.stop();
-
-		const bad = makeStore(fetchIcsText);
-		bad.store.configure({ url: `${base}/${SECRET}/missing.ics` });
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		assert.equal(bad.store.snapshot(FIXTURE_NOW_MS).status, "error");
-		assert.ok(bad.logs.some((line) => line.includes("reason=http 404")));
-		assert.ok(bad.logs.every((line) => !line.includes(SECRET)));
-		bad.store.stop();
-	} finally {
-		server.close();
-	}
-});
-
-test("https 以外（ループバックの http を除く）は取得しない", async () => {
-	await assert.rejects(fetchIcsText("http://example.invalid/x"), (error: unknown) => error instanceof IcsFetchError && error.reason === "invalid-url");
-	await assert.rejects(fetchIcsText("not a url"), (error: unknown) => error instanceof IcsFetchError && error.message === "invalid-url");
+	store.start();
+	void store.refresh();
+	void store.refresh();
+	await new Promise((resolve) => setTimeout(resolve, 80));
+	assert.equal(peak, 1);
+	store.stop();
 });

@@ -5,13 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { FontManager } from "../calendar/font";
-import { parseIcs } from "../calendar/ics";
 import { keyLabel, nowKeySvg } from "../render/now-key";
 import { STATIC_TEXT } from "../render/text";
 import { TIMELINE_HEIGHT, TIMELINE_WIDTH, timelinePng } from "../render/timeline";
-import { FIXTURE_NOW_MS, fixtureIcs, jst } from "./fixture";
+import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
-const events = parseIcs(fixtureIcs(), jst(12, 1, 0), jst(12, 23, 0));
+const events = sampleEvents();
 const noop = () => undefined;
 
 function pngSize(image: string): { width: number; height: number } {
@@ -41,14 +40,14 @@ test("本物の予定でタイムラインを描き、1フレームは数msで�
 	const dir = await mkdtemp(join(tmpdir(), "hey-font-"));
 	try {
 		const fonts = new FontManager({ cacheDir: dir, log: noop });
-		await fonts.ensure(STATIC_TEXT + events.map((event) => event.title).join(""));
+		await fonts.ensure(STATIC_TEXT + events.map((event: { title: string }) => event.title).join(""));
 		const view = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin: 0, fontFile: fonts.path };
 		const image = timelinePng(view);
 		assert.deepEqual(pngSize(image), { width: TIMELINE_WIDTH, height: TIMELINE_HEIGHT });
 		assert.notEqual(image, timelinePng({ ...view, offsetMin: 15 }));
 		assert.notEqual(image, timelinePng({ ...view, fontFile: undefined }), "字が描かれている");
 		assert.notEqual(image, timelinePng({ ...view, events: [] }));
-		assert.notEqual(timelinePng({ ...view, events: [] }), timelinePng({ ...view, events: [], status: "unset" }));
+		assert.notEqual(timelinePng({ ...view, events: [] }), timelinePng({ ...view, events: [], status: "error" }));
 		assert.notEqual(image, timelinePng({ ...view, status: "stale" }));
 		const started = performance.now();
 		for (let i = 0; i < 20; i += 1) {
@@ -64,12 +63,12 @@ test("本物の予定でタイムラインを描き、1フレームは数msで�
 
 test("キーは今の予定と残り時間、無ければ次の予定、無ければ予定なしを出す", () => {
 	const at = (min: number) => ({ events, status: "ok" as const, nowMs: jst(12, 15, 12) + min * 60000 });
-	assert.deepEqual(keyLabel(at(0)), { title: "定例（変更）", detail: "あと30分" });
-	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 11, 40) }), { title: "定例（変更）", detail: "あと50分" });
+	assert.deepEqual(keyLabel(at(0)), { title: "打合せ", detail: "13:00 から" });
+	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 10, 30) }), { title: "定例", detail: "あと30分" });
 	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 12, 40) }), { title: "打合せ", detail: "あと20分で開始" });
 	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 13, 10) }), { title: "打合せ", detail: "あと50分" });
 	assert.deepEqual(keyLabel({ events: [], status: "ok", nowMs: FIXTURE_NOW_MS }), { title: "予定なし", detail: "" });
-	assert.equal(keyLabel({ events: [], status: "unset", nowMs: 0 }).title, "URL未設定");
+	assert.equal(keyLabel({ events: [], status: "error", nowMs: 0 }).title, "取得失敗");
 	assert.ok(nowKeySvg({ ...at(0), status: "stale" }).includes("fill=\"#d9822b\""));
 	assert.notEqual(nowKeySvg(at(0)), nowKeySvg(at(1)));
 });
