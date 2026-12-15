@@ -8,7 +8,7 @@ import { FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { keyLabel, nowKeySvg } from "../render/now-key";
 import { STATIC_TEXT } from "../render/text";
-import { TIMELINE_HEIGHT, TIMELINE_WIDTH, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -95,4 +95,32 @@ test("右上に、見ている位置の日付を出す", () => {
 	const base = { events, status: "ok" as const, nowMs: jst(12, 15, 12), fontFile: undefined };
 	assert.ok(timelineSvg({ ...base, offsetMin: 0 }).includes("12月15日(火)"));
 	assert.ok(timelineSvg({ ...base, offsetMin: 720 }).includes("12月16日(水)"));
+});
+
+test("短い予定も最小幅で描き、重なりの段は最小幅で数える", () => {
+	const short = (start: number, minutes: number, title: string) => ({ id: title, title, startMs: jst(12, 15, 12, start), endMs: jst(12, 15, 12, start + minutes), allDay: false });
+	const base = { status: "ok" as const, nowMs: jst(12, 15, 12), offsetMin: 0, fontFile: undefined };
+	const one = timelineSvg({ ...base, events: [short(10, 2, "短い")] });
+	// 2分の予定は 2.2px ではなく、最小幅 16px の矩形になる。
+	assert.ok(/<rect x="[\d.]+" y="34\.0" width="16\.0"/.test(one));
+	// 5分あけた2つの短い予定は、最小幅で重なるので2段になる（段の高さ 16）。
+	const two = timelineSvg({ ...base, events: [short(10, 2, "あ"), short(15, 2, "い")] });
+	assert.ok(two.includes('y="50.0"'));
+	// 20分あけたら重ならず、1段のまま。
+	const apart = timelineSvg({ ...base, events: [short(10, 2, "あ"), short(30, 2, "い")] });
+	assert.ok(!apart.includes('y="50.0"'));
+});
+
+test("中央の予定の名前と時刻を下の帯に出す。中央にかかる予定を優先し、無ければ一番近い予定", () => {
+	const mk = (id: string, start: number, end: number, allDay = false) => ({ id, title: id, startMs: jst(12, 15, start), endMs: jst(12, 15, end), allDay });
+	const list = [mk("前", 9, 10), mk("中", 11, 13), mk("後", 14, 15), mk("終日", 0, 24, true)];
+	assert.equal(focusEvent(list, jst(12, 15, 12))?.id, "中");
+	assert.equal(focusEvent(list, jst(12, 15, 13, 40))?.id, "後", "どれにもかからなければ、一番近い時刻つき");
+	assert.equal(focusEvent(list, jst(12, 15, 9, 20))?.id, "前");
+	assert.equal(focusEvent([mk("終日", 0, 24, true)], jst(12, 15, 12))?.id, "終日");
+	assert.equal(focusEvent([], jst(12, 15, 12)), undefined);
+	const svg = timelineSvg({ events: [mk("中", 11, 13)], status: "ok", nowMs: jst(12, 15, 12), offsetMin: 0, fontFile: undefined });
+	assert.ok(svg.includes(">中<") && svg.includes("11:00–13:00"));
+	const allDay = timelineSvg({ events: [mk("終日", 0, 24, true)], status: "ok", nowMs: jst(12, 15, 12), offsetMin: 0, fontFile: undefined });
+	assert.ok(allDay.includes("終日</text>"));
 });

@@ -19,8 +19,12 @@ export const MAX_OFFSET_MIN = 24 * 60;
 export const NOW_X = 40;
 
 const PX_PER_MIN = TIMELINE_WIDTH / WINDOW_MINUTES;
-const BLOCK_TOP = 38;
-const BLOCK_HEIGHT = 46;
+const BLOCK_TOP = 34;
+const BLOCK_HEIGHT = 32;
+// 短い予定でも、この幅（px）以上で描く。重なりの段の計算も、この幅で行う。
+export const MIN_BLOCK_PX = 16;
+const MIN_BLOCK_MS = (MIN_BLOCK_PX / PX_PER_MIN) * MINUTE_MS;
+const BAND_TOP = 74;
 const MAX_LANES = 3;
 
 export type TimelineView = {
@@ -41,15 +45,28 @@ function placeLanes(events: readonly CalEvent[]): { placed: Placed[]; lanes: num
 		if (lane === -1) {
 			lane = laneEnds.length < MAX_LANES ? laneEnds.length : MAX_LANES - 1;
 		}
-		laneEnds[lane] = Math.max(laneEnds[lane] ?? 0, event.endMs);
+		laneEnds[lane] = Math.max(laneEnds[lane] ?? 0, Math.max(event.endMs, event.startMs + MIN_BLOCK_MS));
 		placed.push({ event, lane });
 	}
 	return { placed, lanes: Math.max(1, laneEnds.length) };
 }
 
+// 中央の線（見ている時刻）にかかる予定を優先し、無ければ一番近い予定。時刻つきを優先し、無ければ終日。
+export function focusEvent(events: readonly CalEvent[], cursorMs: number): CalEvent | undefined {
+	const pick = (list: readonly CalEvent[]): CalEvent | undefined => {
+		const covering = list.filter((event) => event.startMs <= cursorMs && cursorMs < event.endMs);
+		if (covering.length > 0) {
+			return covering.reduce((best, event) => (event.startMs > best.startMs ? event : best));
+		}
+		const distance = (event: CalEvent): number => (cursorMs < event.startMs ? event.startMs - cursorMs : cursorMs - event.endMs);
+		return list.reduce<CalEvent | undefined>((best, event) => (best === undefined || distance(event) < distance(best) ? event : best), undefined);
+	};
+	return pick(events.filter((event) => !event.allDay)) ?? pick(events.filter((event) => event.allDay && event.startMs <= cursorMs && cursorMs < event.endMs));
+}
+
 function centered(lines: readonly string[]): string {
 	return lines
-		.map((line, index) => `<text x="100" y="${(54 + index * 18).toFixed(0)}" text-anchor="middle" font-family="${FAMILY}" font-size="${index === 0 ? 14 : 10}" fill="#a3a3ad">${xml(line)}</text>`)
+		.map((line, index) => `<text x="100" y="${(48 + index * 16).toFixed(0)}" text-anchor="middle" font-family="${FAMILY}" font-size="${index === 0 ? 14 : 10}" fill="#a3a3ad">${xml(line)}</text>`)
 		.join("");
 }
 
@@ -76,33 +93,40 @@ export function timelineSvg(view: TimelineView): string {
 	const allDay = visible.filter((event) => event.allDay);
 	const { placed, lanes } = placeLanes(timed);
 	const laneHeight = BLOCK_HEIGHT / lanes;
-	const fontSize = lanes === 1 ? 12 : lanes === 2 ? 10 : 8;
+	const fontSize = lanes === 1 ? 11 : lanes === 2 ? 9 : 8;
+	const focus = focusEvent(visible, cursorMs);
 
 	const clips: string[] = [];
 	const blocks = placed
 		.map(({ event, lane }, index) => {
 			const x = xOf(event.startMs);
-			const width = Math.max(6, ((event.endMs - event.startMs) / MINUTE_MS) * PX_PER_MIN);
+			const width = Math.max(MIN_BLOCK_PX, ((event.endMs - event.startMs) / MINUTE_MS) * PX_PER_MIN);
 			const y = BLOCK_TOP + lane * laneHeight;
 			const height = laneHeight - (lanes > 1 ? 2 : 0);
 			clips.push(`<clipPath id="b${index}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}"/></clipPath>`);
-			const label = width >= 24 ? fitText(event.title, width - 6, fontSize, fontSize) : { text: "", size: fontSize };
-			const text = label.text === "" ? "" : `<text x="${(x + 4).toFixed(1)}" y="${(y + height / 2 + fontSize * 0.35).toFixed(1)}" clip-path="url(#b${index})" font-family="${FAMILY}" font-size="${fontSize}" fill="#17171b">${xml(label.text)}</text>`;
-			return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="6" fill="${colorFor(event.title)}"/>${text}`;
+			const label = fitText(event.title, width - 4, fontSize, fontSize);
+			const text = label.text === "" ? "" : `<text x="${(x + 3).toFixed(1)}" y="${(y + height / 2 + fontSize * 0.35).toFixed(1)}" clip-path="url(#b${index})" font-family="${FAMILY}" font-size="${fontSize}" fill="#17171b">${xml(label.text)}</text>`;
+			return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="5" fill="${colorFor(event.title)}"${event === focus ? ' stroke="#ffffff" stroke-width="1.5"' : ""}/>${text}`;
 		})
 		.join("");
 
-	// 終日の予定は、下の細い帯にする。
+	// 終日の予定は、ブロックの下の細い線にする。名前は下の帯に出る（中央にかかるとき）。
 	const allDayBars = allDay
 		.slice(0, 2)
 		.map((event, index) => {
 			const x = Math.max(0, xOf(event.startMs));
 			const right = Math.min(TIMELINE_WIDTH, xOf(event.endMs));
-			const y = 88 + index * 6;
-			const label = fitText(event.title, Math.max(0, right - x - 6), 5, 5);
-			return `<rect x="${x.toFixed(1)}" y="${y}" width="${Math.max(2, right - x).toFixed(1)}" height="5" rx="2" fill="${colorFor(event.title)}" opacity="0.8"/>${right - x > 30 ? `<text x="${(x + 3).toFixed(1)}" y="${y + 4}" font-family="${FAMILY}" font-size="5" fill="#17171b">${xml(label.text)}</text>` : ""}`;
+			return `<rect x="${x.toFixed(1)}" y="${BLOCK_TOP + BLOCK_HEIGHT + 2 + index * 3}" width="${Math.max(2, right - x).toFixed(1)}" height="2" rx="1" fill="${colorFor(event.title)}" opacity="0.9"/>`;
 		})
 		.join("");
+
+	// 下の帯: 中央の予定の名前と時刻。
+	let band = "";
+	if (focus !== undefined && view.status !== "loading" && view.status !== "error") {
+		const title = fitText(focus.title, 178, 14, 10);
+		const time = focus.allDay ? "終日" : `${clockLabel(focus.startMs)}–${clockLabel(focus.endMs)}`;
+		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="12" y="${BAND_TOP + 13}" font-family="${FAMILY}" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#f2f2f4">${xml(title.text)}</text><text x="12" y="${BAND_TOP + 24}" font-family="${FAMILY}" font-size="10" fill="#a3a3ad">${time}</text>`;
+	}
 
 	let overlay = "";
 	if (view.status === "loading") {
@@ -123,9 +147,9 @@ export function timelineSvg(view: TimelineView): string {
     ${marks.join("")}
     ${blocks}
     ${allDayBars}
-    <rect x="${NOW_X - 1}" y="8" width="2" height="78" fill="#ff5a4d" opacity="${pulse.toFixed(3)}"/>
+    <rect x="${NOW_X - 1}" y="8" width="2" height="64" fill="#ff5a4d" opacity="${pulse.toFixed(3)}"/>
   </g>
-  ${overlay}${stale}${dateText}
+  ${band}${overlay}${stale}${dateText}
   <defs>
     <clipPath id="strip"><rect width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}"/></clipPath>
     ${clips.join("")}
