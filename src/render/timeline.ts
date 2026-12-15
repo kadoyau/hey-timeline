@@ -17,6 +17,7 @@ export const MIN_OFFSET_MIN = -12 * 60;
 export const MAX_OFFSET_MIN = 24 * 60;
 // 見ている時刻の線。左に寄せて、先（右）を広く見せる。約-36分〜+144分。
 export const NOW_X = 40;
+const PULSE_PERIOD_MS = 3000;
 
 const PX_PER_MIN = TIMELINE_WIDTH / WINDOW_MINUTES;
 const BLOCK_TOP = 34;
@@ -75,7 +76,7 @@ export function timelineSvg(view: TimelineView): string {
 	const viewStartMs = cursorMs - (NOW_X / PX_PER_MIN) * MINUTE_MS;
 	const viewEndMs = viewStartMs + WINDOW_MINUTES * MINUTE_MS;
 	const xOf = (ms: number): number => NOW_X + ((ms - cursorMs) / MINUTE_MS) * PX_PER_MIN;
-	const pulse = 0.4 + 0.6 * Math.abs(Math.sin(view.nowMs / 280));
+	const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin((2 * Math.PI * view.nowMs) / PULSE_PERIOD_MS));
 
 	// 30分ごとの目盛り。日本は固定で +9時間なので、正時は UTC の30分刻みと同じ位置になる。
 	const marks: string[] = [];
