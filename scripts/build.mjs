@@ -41,6 +41,19 @@ try {
 symlinkSync(join("..", "node_modules"), modulesLink);
 
 mkdirSync(join(plugin, "bin"), { recursive: true });
+// 字体の読み込みが1フレーム数十〜百数十msかかるため、src にある漢字だけを含む小さなフォントを作る。
+const sourceText = ["src/render/timeline.ts", "src/render/now-key.ts"].map((file) => readFileSync(join(root, file), "utf8")).join("");
+const kanji = [...new Set(sourceText.match(/[\u4e00-\u9fff]/g) ?? [])].join("");
+const fontPath = join(plugin, "bin/timeline-font.ttf");
+const subset = spawnSync(
+	"pyftsubset",
+	["/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "--unicodes=U+0020-007E,U+00A0-00FF,U+2010-206F,U+3000-30FF,U+FF00-FFEF", `--text=${kanji}`, `--output-file=${fontPath}`],
+	{ stdio: "inherit" },
+);
+if (subset.status !== 0) {
+	console.error("pyftsubset (fonttools) が必要: brew install fonttools");
+	process.exit(subset.status ?? 1);
+}
 writeFileSync(join(plugin, "bin/package.json"), '{ "type": "module" }\n');
 await esbuild.build({
 	absWorkingDir: root,
@@ -69,7 +82,7 @@ try {
 		target: "node20",
 		external: ["@resvg/resvg-js"],
 	});
-	const check = spawnSync(process.execPath, [join(checkDir, "self-check.js")], { stdio: "inherit" });
+	const check = spawnSync(process.execPath, [join(checkDir, "self-check.js")], { stdio: "inherit", env: { ...process.env, HEY_TIMELINE_FONT: fontPath } });
 	if (check.status !== 0) {
 		process.exit(check.status ?? 1);
 	}

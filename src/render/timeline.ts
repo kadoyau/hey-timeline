@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { Resvg } from "@resvg/resvg-js";
 
 export const TIMELINE_WIDTH = 200;
@@ -5,18 +7,18 @@ export const TIMELINE_HEIGHT = 100;
 export const WINDOW_MINUTES = 180;
 export const MINUTES_PER_TICK = 15;
 export const NOW_X = 64;
-export const TIMELINE_FONT = "/System/Library/Fonts/Supplemental/Arial Unicode.ttf";
+export const TIMELINE_FONT = process.env.HEY_TIMELINE_FONT ?? fileURLToPath(new URL("./timeline-font.ttf", import.meta.url));
 
 const PX_PER_MIN = TIMELINE_WIDTH / WINDOW_MINUTES;
 
-type DummyEvent = {
+export type DummyEvent = {
 	title: string;
 	startMin: number;
 	endMin: number;
 	fill: string;
 };
 
-const DUMMY_EVENTS: readonly DummyEvent[] = [
+export const DUMMY_EVENTS: readonly DummyEvent[] = [
 	{ title: "移動", startMin: -50, endMin: -20, fill: "#d7c4a3" },
 	{ title: "集中", startMin: -5, endMin: 35, fill: "#e07a5f" },
 	{ title: "打合せ", startMin: 50, endMin: 80, fill: "#7ea8c4" },
@@ -93,3 +95,10 @@ export function timelinePng(offsetMin: number, nowMs: number, fps: number): stri
 		.asPng();
 	return `data:image/png;base64,${png.toString("base64")}`;
 }
+
+export function currentEvent(minute: number): { event: DummyEvent; remainingMin: number } | undefined {
+	const event = DUMMY_EVENTS.find((item) => item.startMin <= minute && minute < item.endMin);
+	return event === undefined ? undefined : { event, remainingMin: Math.ceil(event.endMin - minute) };
+}
+
+export { clockLabel };

@@ -19,7 +19,7 @@ npm install
 npm run build
 ```
 
-`npm run build` は型チェック、プラグインアイコンの生成、`dev.kadoyau.hey-streamdeck.sdPlugin/bin/plugin.js` の作成、タイムライン画像の自己検査を行う。ダイヤル画像の文字は `/System/Library/Fonts/Supplemental/Arial Unicode.ttf` を使う。`@resvg/resvg-js` はバンドルせず、ビルドがプラグイン内の `node_modules` からリポジトリの `node_modules` へリンクする。プラグインのフォルダをリポジトリの外へ移すと、そのリンクは切れる。
+`npm run build` は型チェック、プラグインアイコンの生成、`dev.kadoyau.hey-streamdeck.sdPlugin/bin/plugin.js` の作成、タイムライン画像の自己検査を行う。ダイヤル画像の文字は、`/System/Library/Fonts/Supplemental/Arial Unicode.ttf` から `pyftsubset`（`brew install fonttools`）で作った小さなフォント（`bin/timeline-font.ttf`）を使う。全体を毎フレーム読むと描画が約160msかかるため。漢字は `src/render/` に書いた字だけ入るので、ICS の予定名を出す段階で字の集め方を決める必要がある。`@resvg/resvg-js` はバンドルせず、ビルドがプラグイン内の `node_modules` からリポジトリの `node_modules` へリンクする。プラグインのフォルダをリポジトリの外へ移すと、そのリンクは切れる。
 
 ## 実機へ入れる
 
