@@ -4,7 +4,7 @@ import { FAMILY } from "../calendar/font";
 import type { CalEvent } from "../calendar/hey";
 import type { CalendarStatus } from "../calendar/store";
 import { MINUTE_MS, clockLabel, dateLabel } from "../calendar/time";
-import { colorFor, fitText, xml } from "./text";
+import { colorFor, fitText, textWidthEm, xml } from "./text";
 
 export const TIMELINE_WIDTH = 200;
 export const TIMELINE_HEIGHT = 100;
@@ -14,10 +14,29 @@ export function tickMinutes(sinceLastRotateMs: number): number {
 	return sinceLastRotateMs < 80 ? 120 : sinceLastRotateMs < 180 ? 60 : 30;
 }
 export const MIN_OFFSET_MIN = -12 * 60;
-export const MAX_OFFSET_MIN = 24 * 60;
+export const MAX_OFFSET_MIN = 7 * 24 * 60;
 // 見ている時刻の線。左に寄せて、先（右）を広く見せる。約-36分〜+144分。
 export const NOW_X = 40;
 const PULSE_PERIOD_MS = 3000;
+
+// 下の帯で、長い予定名を横に流す。始めと終わりに止まって、終わったら頭に戻る。
+const BAND_TITLE_SIZE = 18;
+const BAND_TEXT_X = 12;
+const BAND_TEXT_WIDTH = 184;
+export const MARQUEE_PX_PER_SEC = 25;
+export const MARQUEE_PAUSE_MS = 1500;
+
+export function marqueeOffsetPx(overflowPx: number, nowMs: number): number {
+	if (overflowPx <= 0) {
+		return 0;
+	}
+	const scrollMs = (overflowPx / MARQUEE_PX_PER_SEC) * 1000;
+	const t = nowMs % (MARQUEE_PAUSE_MS * 2 + scrollMs);
+	if (t < MARQUEE_PAUSE_MS) {
+		return 0;
+	}
+	return t < MARQUEE_PAUSE_MS + scrollMs ? ((t - MARQUEE_PAUSE_MS) / 1000) * MARQUEE_PX_PER_SEC : overflowPx;
+}
 
 const PX_PER_MIN = TIMELINE_WIDTH / WINDOW_MINUTES;
 const BLOCK_TOP = 34;
@@ -124,9 +143,10 @@ export function timelineSvg(view: TimelineView): string {
 	// 下の帯: 中央の予定の名前と時刻。
 	let band = "";
 	if (focus !== undefined && view.status !== "loading" && view.status !== "error") {
-		const title = fitText(focus.title, 184, 18, 12);
+		const overflow = textWidthEm(focus.title) * BAND_TITLE_SIZE - BAND_TEXT_WIDTH;
+		const titleX = BAND_TEXT_X - marqueeOffsetPx(overflow > 0 ? overflow + 8 : 0, view.nowMs);
 		const time = focus.allDay ? "終日" : `${clockLabel(focus.startMs)}–${clockLabel(focus.endMs)}`;
-		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="12" y="${BAND_TOP + 17}" font-family="${FAMILY}" font-size="${title.size.toFixed(1)}" font-weight="bold" fill="#f2f2f4">${xml(title.text)}</text><text x="12" y="${BAND_TOP + 29}" font-family="${FAMILY}" font-size="13" fill="#a3a3ad">${time}</text>`;
+		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="${titleX.toFixed(1)}" y="${BAND_TOP + 17}" clip-path="url(#bandClip)" font-family="${FAMILY}" font-size="${BAND_TITLE_SIZE}" font-weight="bold" fill="#f2f2f4">${xml(focus.title)}</text><text x="12" y="${BAND_TOP + 29}" font-family="${FAMILY}" font-size="13" fill="#a3a3ad">${time}</text>`;
 	}
 
 	let overlay = "";
@@ -152,6 +172,7 @@ export function timelineSvg(view: TimelineView): string {
   </g>
   ${band}${overlay}${stale}${dateText}
   <defs>
+    <clipPath id="bandClip"><rect x="${BAND_TEXT_X}" y="${BAND_TOP}" width="${BAND_TEXT_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}"/></clipPath>
     <clipPath id="strip"><rect width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT}"/></clipPath>
     ${clips.join("")}
   </defs>

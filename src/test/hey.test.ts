@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -37,6 +37,12 @@ test("偽の hey を呼ぶ: 成功、終了コード、タイムアウト、見�
 		await writeFile(okFile, heyOutput(SAMPLE));
 		const ok = await fakeHey(join(dir, "ok"), `cat "${okFile}"`);
 		assert.equal((await fetchHeyEvents(FIXTURE_NOW_MS, { command: ok })).length, 5, "2週ぶんの重複は取り除く");
+
+		// 7日先まで見るので、週は最大3つ。呼び出しの日付は、始まり、1週間後、終わりの日。
+		const logFile = join(dir, "args.log");
+		const logging = await fakeHey(join(dir, "logging"), `echo "$3" >> "${logFile}"; cat "${okFile}"`);
+		await fetchHeyEvents(FIXTURE_NOW_MS, { command: logging });
+		assert.deepEqual((await readFile(logFile, "utf8")).trim().split("\n"), ["2026-12-14", "2026-12-21", "2026-12-22"]);
 
 		const failing = await fakeHey(join(dir, "fail"), "echo secret-stderr-text 1>&2; exit 3");
 		await assert.rejects(runHey(["x"], { command: failing }), (error: unknown) => error instanceof HeyError && error.message === "exit 3");

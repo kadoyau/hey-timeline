@@ -100,9 +100,11 @@ export function parseHeyEvents(output: string): CalEvent[] {
 	return events;
 }
 
-// 表示に要る範囲（前12時間〜後24時間）が週をまたぐことがあるので、両端の日が属する週を取る。
+// 表示に要る範囲（前14時間〜後7日と3時間）が3つの週にまたがることがあるので、
+// 始まり、1週間後、終わりの日が属する週を取る。同じ週になる日は1回にまとめる。
 export async function fetchHeyEvents(nowMs: number, options: RunOptions = {}): Promise<CalEvent[]> {
-	const dates = [...new Set([jstDate(nowMs - 14 * 60 * MINUTE_MS), jstDate(nowMs + 30 * 60 * MINUTE_MS)])];
+	const from = nowMs - 14 * 60 * MINUTE_MS;
+	const dates = [...new Set([from, from + 7 * DAY_MS, nowMs + 7 * DAY_MS + 3 * 60 * MINUTE_MS].map(jstDate))];
 	const merged = new Map<string, CalEvent>();
 	for (const date of dates) {
 		for (const event of parseHeyEvents(await runHey(["event", "week", date, "--json"], options))) {

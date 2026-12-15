@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
-import { TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -109,4 +109,13 @@ test("中央の予定の名前と時刻を下の帯に出す。中央にかか�
 	assert.ok(svg.includes(">中<") && svg.includes("11:00–13:00"));
 	const allDay = timelineSvg({ events: [mk("終日", 0, 24, true)], status: "ok", nowMs: jst(12, 15, 12), offsetMin: 0, fontFile: undefined });
 	assert.ok(allDay.includes("終日</text>"));
+});
+
+test("長い予定名は帯の中で横に流れ、短い名前は止まる。7日先まで動かせる", () => {
+	assert.equal(MAX_OFFSET_MIN, 7 * 24 * 60);
+	assert.equal(marqueeOffsetPx(0, 123456), 0, "収まる名前は動かない");
+	assert.equal(marqueeOffsetPx(100, 0), 0, "始めは止まっている");
+	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS + 2000), 50, "1秒あたり25px");
+	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS + 4000 + 500), 100, "終わりで止まる");
+	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS * 2 + 4000), 0, "頭に戻る");
 });
