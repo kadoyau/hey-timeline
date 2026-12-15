@@ -28,6 +28,19 @@ export function parseInterval(value: unknown): number {
 	return (INTERVAL_CHOICES as readonly number[]).includes(parsed) ? parsed : 10;
 }
 
+// 診断用: DTSTART の日付を、今日からの日数の分布にして数だけ返す。
+function startSpread(text: string, nowMs: number): string {
+	const days: number[] = [];
+	for (const match of text.matchAll(/^DTSTART[^:\r\n]*:(\d{4})(\d{2})(\d{2})/gm)) {
+		days.push(Math.floor((Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) - nowMs) / 86400000));
+	}
+	if (days.length === 0) {
+		return "dtstart=0";
+	}
+	const bucket = (from: number, to: number): number => days.filter((day) => day >= from && day < to).length;
+	return `dtstart=${days.length} minDay=${Math.min(...days)} maxDay=${Math.max(...days)} past30=${bucket(-9999, -30)} past30to1=${bucket(-30, -1)} next3=${bucket(-1, 4)} next4to30=${bucket(4, 31)} later=${bucket(31, 99999)}`;
+}
+
 export type StoreDeps = {
 	fetchText: (url: string) => Promise<string>;
 	now: () => number;
@@ -108,7 +121,11 @@ export class CalendarStore {
 			this.expandedTo = nowMs + WINDOW_AFTER_MS;
 			this.status = "ok";
 			this.fetchedAt = nowMs;
-			this.deps.log(`ics fetch ok events=${events.length} ms=${Math.round(this.deps.now() - started)}`);
+			const count = (pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+			const timedUpcoming = events.filter((event) => !event.allDay && event.endMs > nowMs).length;
+			this.deps.log(
+				`ics fetch ok events=${events.length} ms=${Math.round(this.deps.now() - started)} bytes=${text.length} vevent=${count(/^BEGIN:VEVENT/gm)} rrule=${count(/^RRULE[:;]/gm)} tzid=${count(/^TZID:/gm)} allDay=${events.filter((event) => event.allDay).length} timedUpcoming=${timedUpcoming} ${startSpread(text, nowMs)}`,
+			);
 		} catch (error) {
 			if (generation !== this.generation) {
 				return;
