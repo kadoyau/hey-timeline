@@ -1,4 +1,4 @@
-import {
+import streamDeck, {
 	type DialDownEvent,
 	type DialRotateEvent,
 	type DidReceiveSettingsEvent,
@@ -14,6 +14,7 @@ import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, timelinePng, tickMinutes } from "../ren
 import { type ProbeSettings, parseFps } from "../settings";
 
 export const TIMELINE_DIAL_UUID = "dev.kadoyau.hey-streamdeck.timeline";
+const CALENDAR_URL = "https://app.hey.com/calendar/";
 const LAYOUT = "layouts/timeline.json";
 
 type DialView = {
@@ -62,13 +63,14 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		this.pumps.get(ev.action.id)?.request("rotate");
 	}
 
-	// 押し込みでも、タッチ画面のタップでも、現在に戻す。
+	// 押し込みで現在に戻す。
 	override onDialDown(ev: DialDownEvent<ProbeSettings>): void {
 		this.reset(ev.action.id);
 	}
 
-	override onTouchTap(ev: TouchTapEvent<ProbeSettings>): void {
-		this.reset(ev.action.id);
+	// タッチ画面のタップで、HEY のカレンダーを既定のブラウザで開く。
+	override async onTouchTap(_ev: TouchTapEvent<ProbeSettings>): Promise<void> {
+		await streamDeck.system.openUrl(CALENDAR_URL);
 	}
 
 	private reset(id: string): void {

@@ -29,7 +29,7 @@
 				"TriggerDescription": {
 					"Rotate": "時間を前後に動かす（速く回すと大きく）",
 					"Push": "現在に戻す",
-					"Touch": "現在に戻す",
+					"Touch": "HEY のカレンダーを開く",
 					"LongTouch": "割り当てなし"
 				}
 			},
