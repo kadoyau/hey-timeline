@@ -4,20 +4,6 @@
 	"Author": "kadoyau",
 	"Actions": [
 		{
-			"Name": "いま",
-			"UUID": "dev.kadoyau.hey-streamdeck.now",
-			"Icon": "imgs/actions/now/icon",
-			"Tooltip": "今の予定を出す。押すとダイヤルを現在に戻す",
-			"PropertyInspectorPath": "ui/fps.html",
-			"Controllers": ["Keypad"],
-			"States": [
-				{
-					"Image": "imgs/actions/now/key",
-					"TitleAlignment": "middle"
-				}
-			]
-		},
-		{
 			"Name": "タイムライン",
 			"UUID": "dev.kadoyau.hey-streamdeck.timeline",
 			"Icon": "imgs/actions/timeline/icon",
@@ -43,7 +29,7 @@
 	"Category": "HEY Timeline",
 	"CategoryIcon": "imgs/plugin/category-icon",
 	"CodePath": "bin/plugin.js",
-	"Description": "HEY のカレンダーの予定を、キーとダイヤルに出す。37signals / HEY とは無関係の非公式ツール。",
+	"Description": "HEY のカレンダーの予定を、ダイヤルに出す。37signals / HEY とは無関係の非公式ツール。",
 	"Icon": "imgs/plugin/marketplace",
 	"SDKVersion": 3,
 	"Software": {

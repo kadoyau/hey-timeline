@@ -6,7 +6,6 @@ import { test } from "node:test";
 
 import { FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
-import { keyLabel, nowKeySvg } from "../render/now-key";
 import { STATIC_TEXT } from "../render/text";
 import { TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
@@ -62,23 +61,10 @@ test("本物の予定でタイムラインを描き、1フレームは数msで�
 	}
 });
 
-test("キーは今の予定と残り時間、無ければ次の予定、無ければ予定なしを出す", () => {
-	const at = (min: number) => ({ events, status: "ok" as const, nowMs: jst(12, 15, 12) + min * 60000 });
-	assert.deepEqual(keyLabel(at(0)), { title: "打合せ", detail: "13:00 から" });
-	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 10, 30) }), { title: "定例", detail: "あと30分" });
-	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 12, 40) }), { title: "打合せ", detail: "あと20分で開始" });
-	assert.deepEqual(keyLabel({ ...at(0), nowMs: jst(12, 15, 13, 10) }), { title: "打合せ", detail: "あと50分" });
-	assert.deepEqual(keyLabel({ events: [], status: "ok", nowMs: FIXTURE_NOW_MS }), { title: "予定なし", detail: "" });
-	assert.equal(keyLabel({ events: [], status: "error", nowMs: 0 }).title, "取得失敗");
-	assert.ok(nowKeySvg({ ...at(0), status: "stale" }).includes("fill=\"#f0a53a\""));
-	assert.notEqual(nowKeySvg(at(0)), nowKeySvg(at(1)));
-});
-
 test("回転の移動量は、速く回すほど大きい。背景はダーク", () => {
 	assert.equal(tickMinutes(1000), 30);
 	assert.equal(tickMinutes(150), 60);
 	assert.equal(tickMinutes(50), 120);
-	assert.ok(nowKeySvg({ events, status: "ok", nowMs: FIXTURE_NOW_MS }).includes('fill="#1b1b1f"'));
 	assert.ok(timelineSvg({ events, status: "ok", nowMs: FIXTURE_NOW_MS, offsetMin: 0, fontFile: undefined }).includes('fill="#1b1b1f"'));
 });
 

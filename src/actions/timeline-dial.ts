@@ -23,21 +23,10 @@ type DialView = {
 	fps: number;
 };
 
-// 「いま」のキーからも現在に戻せるよう、状態はモジュールで持つ。
-const pumps = new Map<string, FramePump>();
-const views = new Map<string, DialView>();
-
-export function resetTimelines(): void {
-	for (const [id, view] of views) {
-		view.offsetMin = 0;
-		pumps.get(id)?.request("rotate");
-	}
-}
-
 export class TimelineDial extends SingletonAction<ProbeSettings> {
 	override readonly manifestId = TIMELINE_DIAL_UUID;
-	private readonly pumps = pumps;
-	private readonly views = views;
+	private readonly pumps = new Map<string, FramePump>();
+	private readonly views = new Map<string, DialView>();
 
 	override async onWillAppear(ev: WillAppearEvent<ProbeSettings>): Promise<void> {
 		if (!ev.action.isDial()) {
