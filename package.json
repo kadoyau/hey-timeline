@@ -1,8 +1,13 @@
 {
-  "name": "hey-streamdeck",
+  "name": "hey-timeline",
   "version": "0.1.0",
   "private": true,
-  "description": "Stream Deck + に HEY カレンダーのタイムラインを出す試作",
+  "description": "Stream Deck + に HEY のカレンダーのタイムラインを出すプラグイン（37signals / HEY とは無関係の非公式ツール）",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kadoyau/hey-timeline.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=24"

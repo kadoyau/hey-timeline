@@ -2,3 +2,12 @@ node_modules/
 *.sdPlugin/bin
 *.sdPlugin/logs
 *.sdPlugin/node_modules
+.DS_Store
+*.streamDeckPlugin
+.env
+.env.*
+*.ttf
+*.otf
+*.ttc
+*.tgz
+**/font-cache/
