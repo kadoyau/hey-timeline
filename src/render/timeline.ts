@@ -26,12 +26,12 @@ const BAND_TEXT_WIDTH = 184;
 export const MARQUEE_PX_PER_SEC = 25;
 export const MARQUEE_PAUSE_MS = 1500;
 
-export function marqueeOffsetPx(overflowPx: number, nowMs: number): number {
+export function marqueeOffsetPx(overflowPx: number, elapsedMs: number): number {
 	if (overflowPx <= 0) {
 		return 0;
 	}
 	const scrollMs = (overflowPx / MARQUEE_PX_PER_SEC) * 1000;
-	const t = nowMs % (MARQUEE_PAUSE_MS * 2 + scrollMs);
+	const t = elapsedMs % (MARQUEE_PAUSE_MS * 2 + scrollMs);
 	if (t < MARQUEE_PAUSE_MS) {
 		return 0;
 	}
@@ -53,7 +53,23 @@ export type TimelineView = {
 	nowMs: number;
 	offsetMin: number;
 	fontFile: string | undefined;
+	// 下の帯に今の予定が出始めた時刻。予定名を流す起点。無いときは時計の0から数える。
+	bandSinceMs?: number;
 };
+
+// 下の帯に出す予定。出さないとき（読み込み中、取得失敗、予定なし）は undefined。
+export function bandFocus(view: Pick<TimelineView, "events" | "status" | "nowMs" | "offsetMin">): CalEvent | undefined {
+	if (view.status === "loading" || view.status === "error") {
+		return undefined;
+	}
+	const cursorMs = view.nowMs + view.offsetMin * MINUTE_MS;
+	const viewStartMs = cursorMs - (NOW_X / PX_PER_MIN) * MINUTE_MS;
+	const viewEndMs = viewStartMs + WINDOW_MINUTES * MINUTE_MS;
+	return focusEvent(
+		view.events.filter((event) => event.endMs > viewStartMs && event.startMs < viewEndMs),
+		cursorMs,
+	);
+}
 
 type Placed = { event: CalEvent; lane: number };
 
@@ -144,7 +160,7 @@ export function timelineSvg(view: TimelineView): string {
 	let band = "";
 	if (focus !== undefined && view.status !== "loading" && view.status !== "error") {
 		const overflow = textWidthEm(focus.title) * BAND_TITLE_SIZE - BAND_TEXT_WIDTH;
-		const titleX = BAND_TEXT_X - marqueeOffsetPx(overflow > 0 ? overflow + 8 : 0, view.nowMs);
+		const titleX = BAND_TEXT_X - marqueeOffsetPx(overflow > 0 ? overflow + 8 : 0, Math.max(0, view.nowMs - (view.bandSinceMs ?? 0)));
 		const time = focus.allDay ? "終日" : `${clockLabel(focus.startMs)}–${clockLabel(focus.endMs)}`;
 		band = `<rect x="0" y="${BAND_TOP}" width="${TIMELINE_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="#26262c"/><rect x="0" y="${BAND_TOP}" width="5" height="${TIMELINE_HEIGHT - BAND_TOP}" fill="${colorFor(focus.title)}"/><text x="${titleX.toFixed(1)}" y="${BAND_TOP + 17}" clip-path="url(#bandClip)" font-family="${FAMILY}" font-size="${BAND_TITLE_SIZE}" font-weight="bold" fill="#f2f2f4">${xml(focus.title)}</text><text x="12" y="${BAND_TOP + 29}" font-family="${FAMILY}" font-size="13" fill="#a3a3ad">${time}</text>`;
 	}

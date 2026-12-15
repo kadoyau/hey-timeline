@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
-import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -118,4 +118,16 @@ test("長い予定名は帯の中で横に流れ、短い名前は止まる。7�
 	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS + 2000), 50, "1秒あたり25px");
 	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS + 4000 + 500), 100, "終わりで止まる");
 	assert.equal(marqueeOffsetPx(100, MARQUEE_PAUSE_MS * 2 + 4000), 0, "頭に戻る");
+});
+
+test("帯の予定名は、その予定が帯に出た時刻から頭を止めて流れ始める", () => {
+	const events = [{ id: "1@0", title: "四半期の全社振り返りと来期計画の合同ミーティング", startMs: jst(12, 15, 11), endMs: jst(12, 15, 13), allDay: false }];
+	const base = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin: 0, fontFile: undefined };
+	assert.equal(bandFocus(base)?.id, "1@0");
+	assert.equal(bandFocus({ ...base, offsetMin: 600 }), undefined, "範囲に予定が無ければ帯は出ない");
+	assert.equal(bandFocus({ ...base, status: "loading" }), undefined);
+	const x = (since: number | undefined): string => /<text x="(-?[\d.]+)" y="\d+" clip-path="url\(#bandClip\)"/.exec(timelineSvg({ ...base, bandSinceMs: since }))?.[1] ?? "";
+	assert.equal(x(FIXTURE_NOW_MS), "12.0", "出た瞬間は先頭");
+	assert.equal(x(FIXTURE_NOW_MS - 1000), "12.0", "先頭で止まっている間");
+	assert.notEqual(x(FIXTURE_NOW_MS - 4000), "12.0", "止まりが終われば流れる");
 });
