@@ -125,6 +125,11 @@ test("現在モードでは終わった予定にフォーカスしない。進�
 	assert.equal(bandFocus({ events: [ended], status: "ok", nowMs: jst(12, 15, 14), offsetMin: -120 })?.id, "終了", "動かしているときは従来どおり");
 });
 
+test("現在モードでは、終わった終日予定にもフォーカスしない", () => {
+	const pastAllDay = { id: "昨日", title: "昨日", startMs: jst(12, 14, 0), endMs: jst(12, 15, 0), allDay: true };
+	assert.equal(bandFocus({ events: [pastAllDay], status: "ok", nowMs: jst(12, 15, 13), offsetMin: 0 }), undefined);
+});
+
 test("長い予定名は帯の中で横に流れ、短い名前は止まる。7日先まで動かせる", () => {
 	assert.equal(MAX_OFFSET_MIN, 7 * 24 * 60);
 	assert.equal(marqueeOffsetPx(0, 123456), 0, "収まる名前は動かない");

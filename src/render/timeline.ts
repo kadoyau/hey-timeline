@@ -74,7 +74,7 @@ function focusableEvents(events: readonly CalEvent[], nowMs: number, offsetMin: 
 		(event) =>
 			event.endMs > viewStartMs &&
 			event.startMs < viewEndMs &&
-			(offsetMin !== 0 || event.endMs > nowMs || event.allDay),
+			(offsetMin !== 0 || event.endMs > nowMs),
 	);
 }
 
