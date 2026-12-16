@@ -111,6 +111,20 @@ test("中央の予定の名前と時刻を下の帯に出す。中央にかか�
 	assert.ok(allDay.includes("終日</text>"));
 });
 
+test("現在モードでは終わった予定にフォーカスしない。進行中、無ければ次に始まる予定", () => {
+	const mk = (id: string, start: number, end: number) => ({ id, title: id, startMs: jst(12, 15, start), endMs: jst(12, 15, end), allDay: false });
+	const ended = mk("終了", 11, 13);
+	const next = mk("次", 14, 15);
+	const base = { events: [ended, next], status: "ok" as const, offsetMin: 0 };
+	assert.equal(bandFocus({ ...base, nowMs: jst(12, 15, 12, 59) })?.id, "終了", "終了直前はまだ進行中");
+	assert.equal(bandFocus({ ...base, nowMs: jst(12, 15, 13) })?.id, "次", "終了直後は次に始まる予定");
+	assert.equal(bandFocus({ ...base, nowMs: jst(12, 15, 13), events: [ended] }), undefined, "次が無ければフォーカスしない");
+	const svg = timelineSvg({ ...base, nowMs: jst(12, 15, 13), fontFile: undefined });
+	assert.ok(svg.includes(">次<") && svg.includes("14:00–15:00"), "帯も次の予定になる");
+	assert.equal(bandFocus({ events: [mk("先", 11, 14), mk("後", 12, 15)], status: "ok", nowMs: jst(12, 15, 13), offsetMin: 0 })?.id, "後", "進行中が複数なら既存の優先規則");
+	assert.equal(bandFocus({ events: [ended], status: "ok", nowMs: jst(12, 15, 14), offsetMin: -120 })?.id, "終了", "動かしているときは従来どおり");
+});
+
 test("長い予定名は帯の中で横に流れ、短い名前は止まる。7日先まで動かせる", () => {
 	assert.equal(MAX_OFFSET_MIN, 7 * 24 * 60);
 	assert.equal(marqueeOffsetPx(0, 123456), 0, "収まる名前は動かない");

@@ -65,9 +65,16 @@ export function bandFocus(view: Pick<TimelineView, "events" | "status" | "nowMs"
 	const cursorMs = view.nowMs + view.offsetMin * MINUTE_MS;
 	const viewStartMs = cursorMs - (NOW_X / PX_PER_MIN) * MINUTE_MS;
 	const viewEndMs = viewStartMs + WINDOW_MINUTES * MINUTE_MS;
-	return focusEvent(
-		view.events.filter((event) => event.endMs > viewStartMs && event.startMs < viewEndMs),
-		cursorMs,
+	return focusEvent(focusableEvents(view.events, view.nowMs, view.offsetMin, viewStartMs, viewEndMs), cursorMs);
+}
+
+// 現在モードでは終わった予定を外す。ダイヤルで動かしているときは見えている範囲のまま。
+function focusableEvents(events: readonly CalEvent[], nowMs: number, offsetMin: number, viewStartMs: number, viewEndMs: number): CalEvent[] {
+	return events.filter(
+		(event) =>
+			event.endMs > viewStartMs &&
+			event.startMs < viewEndMs &&
+			(offsetMin !== 0 || event.endMs > nowMs || event.allDay),
 	);
 }
 
@@ -130,7 +137,7 @@ export function timelineSvg(view: TimelineView): string {
 	const { placed, lanes } = placeLanes(timed);
 	const laneHeight = BLOCK_HEIGHT / lanes;
 	const fontSize = lanes === 1 ? 11 : lanes === 2 ? 9 : 8;
-	const focus = focusEvent(visible, cursorMs);
+	const focus = focusEvent(focusableEvents(view.events, view.nowMs, view.offsetMin, viewStartMs, viewEndMs), cursorMs);
 
 	const clips: string[] = [];
 	const blocks = placed
