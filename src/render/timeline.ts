@@ -52,6 +52,12 @@ export const MIN_BLOCK_PX = 16;
 const MIN_BLOCK_MS = (MIN_BLOCK_PX / PX_PER_MIN) * MINUTE_MS;
 const BAND_TOP = 70;
 const MAX_LANES = 3;
+// 予定の矩形は、画面の外この幅（px）までに切る。見えている端は 0 より内側なので、幅は角丸の直径（10）以上に残り、見た目は変わらない。
+// 数日にまたがる予定を、画面の何百px も左外へ描くと、右端にかかる clip-path つきの文字と同じグループで
+// resvg が panic して abort し、プラグインのプロセスごと落ちる。
+const EDGE_MARGIN_PX = 12;
+
+const round1 = (value: number): number => Number(value.toFixed(1));
 
 export type TimelineView = {
 	events: readonly CalEvent[];
@@ -151,13 +157,19 @@ export function timelineSvg(view: TimelineView, options: { pulse?: boolean } = {
 	const clips: string[] = [];
 	const blocks = placed
 		.map(({ event, lane }, index) => {
-			const x = xOf(event.startMs);
-			const width = Math.max(MIN_BLOCK_PX, ((event.endMs - event.startMs) / MINUTE_MS) * PX_PER_MIN);
+			const startX = xOf(event.startMs);
+			const fullWidth = Math.max(MIN_BLOCK_PX, ((event.endMs - event.startMs) / MINUTE_MS) * PX_PER_MIN);
+			// 切る前の出力と同じ位置に右端が来るよう、0.1px に丸めた値のまま切る。
+			const x = Math.max(-EDGE_MARGIN_PX, round1(startX));
+			const width = Math.min(TIMELINE_WIDTH + EDGE_MARGIN_PX, round1(startX) + round1(fullWidth)) - x;
 			const y = BLOCK_TOP + lane * laneHeight;
 			const height = laneHeight - (lanes > 1 ? 2 : 0);
 			clips.push(`<clipPath id="b${index}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}"/></clipPath>`);
-			const label = fitText(event.title, width - 4, fontSize, fontSize);
-			const text = label.text === "" ? "" : `<text x="${(x + 3).toFixed(1)}" y="${(y + height / 2 + fontSize * 0.35).toFixed(1)}" clip-path="url(#b${index})" font-family="${FAMILY}" font-size="${fontSize}" fill="#17171b">${xml(label.text)}</text>`;
+			// 文字は予定の始まりから置く（左へはみ出した分は、画面の外へ流れていく）。画面の外に出きった文字は描かない。
+			const label = fitText(event.title, fullWidth - 4, fontSize, fontSize);
+			const textX = startX + 3;
+			const textVisible = label.text !== "" && textX + textWidthEm(label.text) * fontSize > 0;
+			const text = textVisible ? `<text x="${textX.toFixed(1)}" y="${(y + height / 2 + fontSize * 0.35).toFixed(1)}" clip-path="url(#b${index})" font-family="${FAMILY}" font-size="${fontSize}" fill="#17171b">${xml(label.text)}</text>` : "";
 			return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="5" fill="${colorFor(event.title)}"${event === focus ? ' stroke="#ffffff" stroke-width="1.5"' : ""}/>${text}`;
 		})
 		.join("");

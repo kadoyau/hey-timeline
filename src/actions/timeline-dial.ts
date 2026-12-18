@@ -51,8 +51,8 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		view.lastRotateMs = nowMs;
 		const before = view.offsetMin;
 		view.offsetMin = moveOffset(before, ev.payload.ticks, step);
-		// 端での動きを後から追えるように、端に着いたときと、端で回し続けたときだけ残す。
-		if (view.offsetMin === MAX_OFFSET_MIN || view.offsetMin === MIN_OFFSET_MIN) {
+		// 端での動きを後から追えるように、端に着いた回だけ残す（端で回し続けた分は残さない）。
+		if (view.offsetMin !== before && (view.offsetMin === MAX_OFFSET_MIN || view.offsetMin === MIN_OFFSET_MIN)) {
 			streamDeck.logger.info(`timeline edge offsetMin=${view.offsetMin} before=${before} ticks=${ev.payload.ticks}`);
 		}
 		this.pumps.get(ev.action.id)?.request("rotate");

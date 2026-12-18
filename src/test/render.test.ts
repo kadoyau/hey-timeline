@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +13,7 @@ import { FAMILY, FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
 import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, MIN_OFFSET_MIN, TimelineRenderer, moveOffset, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import type { CalEvent } from "../calendar/hey";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -248,5 +251,33 @@ test("端の位置でも、描画と帯の判定は例外を出さず、端の�
 		assert.deepEqual(pngSize(renderer.png(view)), { width: TIMELINE_WIDTH, height: TIMELINE_HEIGHT });
 		bandFocus(view);
 		assert.ok(timelineSvg(view).includes(dateLabel(FIXTURE_NOW_MS + offsetMin * 60000)));
+	}
+});
+
+// resvg は、画面の左外へ大きくはみ出した矩形と、右端にかかる clip-path つきの文字が同じグループにあると、
+// Rust の panic から abort してプロセスごと落ちる。落ちると例外では捕まえられないので、別プロセスで描いて終了状態を見る。
+test("画面の外へ大きくはみ出す予定と、右端にかかる短い予定があっても、resvg が落ちない", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "hey-edge-"));
+	try {
+		const fonts = new FontManager({ cacheDir: dir, log: noop });
+		await fonts.ensure(STATIC_TEXT + "ニコニ長い");
+		const hour = 60 * 60000;
+		const mk = (id: number, title: string, startMs: number, endMs: number): CalEvent => ({ id: `${id}@${startMs}`, title, startMs, endMs, allDay: false });
+		const cursorMs = FIXTURE_NOW_MS + 3 * 24 * hour;
+		const crafted = [
+			mk(1, "長い", FIXTURE_NOW_MS, FIXTURE_NOW_MS + 6 * 24 * hour),
+			mk(2, "ニコニ", cursorMs + 130 * 60000, cursorMs + 160 * 60000),
+		];
+		const offsets = [3 * 24 * 60, ...Array.from({ length: 24 }, (_, i) => MIN_OFFSET_MIN + i * 30 * 30)];
+		const svgs = offsets.map((offsetMin) => timelineSvg({ events: crafted, status: "ok", nowMs: FIXTURE_NOW_MS, offsetMin, fontFile: fonts.path }));
+		const input = join(dir, "svgs.json");
+		await writeFile(input, JSON.stringify({ svgs, font: fonts.path }));
+		const script = `const { Resvg } = require(process.argv[1]); const { svgs, font } = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+for (const svg of svgs) new Resvg(svg, { fitTo: { mode: "width", value: 200 }, font: { fontFiles: [font], loadSystemFonts: false, defaultFontFamily: "Arial Unicode MS" }, textRendering: 1 }).render();`;
+		const run = spawnSync(process.execPath, ["-e", script, createRequire(import.meta.url).resolve("@resvg/resvg-js"), input], { encoding: "utf8" });
+		assert.equal(run.status, 0, `signal=${run.signal} ${run.stderr.slice(0, 300)}`);
+		await fonts.dispose();
+	} finally {
+		await rm(dir, { recursive: true, force: true });
 	}
 });
