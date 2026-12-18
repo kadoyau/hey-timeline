@@ -10,7 +10,7 @@ import streamDeck, {
 
 import { type FramePump, startFramePump } from "../frame-pump";
 import { fonts, store } from "../calendar/runtime";
-import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, bandFocus, timelinePng, tickMinutes } from "../render/timeline";
+import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, TimelineRenderer, bandFocus, moveOffset, tickMinutes } from "../render/timeline";
 import { type ProbeSettings, parseFps } from "../settings";
 
 export const TIMELINE_DIAL_UUID = "dev.kadoyau.hey-streamdeck.timeline";
@@ -32,6 +32,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		if (!ev.action.isDial()) {
 			return;
 		}
+		streamDeck.logger.info(`timeline will appear pid=${process.pid} restored=${this.views.has(ev.action.id)}`);
 		const action = ev.action;
 		const view = this.views.get(action.id) ?? { offsetMin: 0, lastRotateMs: 0, fps: parseFps(ev.payload.settings.fps) };
 		view.fps = parseFps(ev.payload.settings.fps);
@@ -48,12 +49,18 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 		const nowMs = performance.now();
 		const step = tickMinutes(nowMs - view.lastRotateMs);
 		view.lastRotateMs = nowMs;
-		view.offsetMin = Math.min(MAX_OFFSET_MIN, Math.max(MIN_OFFSET_MIN, view.offsetMin + ev.payload.ticks * step));
+		const before = view.offsetMin;
+		view.offsetMin = moveOffset(before, ev.payload.ticks, step);
+		// 端での動きを後から追えるように、端に着いた回だけ残す（端で回し続けた分は残さない）。
+		if (view.offsetMin !== before && (view.offsetMin === MAX_OFFSET_MIN || view.offsetMin === MIN_OFFSET_MIN)) {
+			streamDeck.logger.info(`timeline edge offsetMin=${view.offsetMin} before=${before} ticks=${ev.payload.ticks}`);
+		}
 		this.pumps.get(ev.action.id)?.request("rotate");
 	}
 
 	// 押し込みで現在に戻す。
 	override onDialDown(ev: DialDownEvent<ProbeSettings>): void {
+		streamDeck.logger.info(`timeline dial down offsetMin=${this.views.get(ev.action.id)?.offsetMin}`);
 		this.reset(ev.action.id);
 	}
 
@@ -83,6 +90,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<ProbeSettings>): void {
+		streamDeck.logger.info(`timeline will disappear offsetMin=${this.views.get(ev.action.id)?.offsetMin}`);
 		this.pumps.get(ev.action.id)?.stop();
 		this.pumps.delete(ev.action.id);
 		this.views.delete(ev.action.id);
@@ -91,6 +99,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 	private start(id: string, action: { setFeedback(feedback: { canvas: string }): Promise<void>; coordinates: { column: number; row: number } }, view: DialView): void {
 		this.pumps.get(id)?.stop();
 		let band = { key: "", sinceMs: 0 };
+		const renderer = new TimelineRenderer();
 		this.pumps.set(
 			id,
 			startFramePump({
@@ -106,7 +115,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 					if (key !== band.key) {
 						band = { key, sinceMs: nowMs };
 					}
-					return timelinePng({ events: snapshot.events, status: snapshot.status, nowMs, offsetMin: view.offsetMin, fontFile: fonts.path, bandSinceMs: band.sinceMs });
+					return renderer.png({ events: snapshot.events, status: snapshot.status, nowMs, offsetMin: view.offsetMin, fontFile: fonts.path, bandSinceMs: band.sinceMs });
 				},
 				publish: (image) => action.setFeedback({ canvas: image }),
 				detail: () => ` offsetMin=${view.offsetMin}`,

@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { inflateSync } from "node:zlib";
 
-import { FontManager } from "../calendar/font";
+import { Resvg } from "@resvg/resvg-js";
+
+import { FAMILY, FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
-import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, MIN_OFFSET_MIN, TimelineRenderer, moveOffset, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import type { CalEvent } from "../calendar/hey";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -17,6 +23,51 @@ function pngSize(image: string): { width: number; height: number } {
 	const png = Buffer.from(image.slice("data:image/png;base64,".length), "base64");
 	assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
 	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+function decodePng(image: string): { width: number; height: number; pixels: Buffer } {
+	const png = Buffer.from(image.slice("data:image/png;base64,".length), "base64");
+	assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+	let offset = 8;
+	let width = 0;
+	let height = 0;
+	const idats: Buffer[] = [];
+	while (offset < png.length) {
+		const length = png.readUInt32BE(offset);
+		const type = png.subarray(offset + 4, offset + 8).toString("ascii");
+		const data = png.subarray(offset + 8, offset + 8 + length);
+		if (type === "IHDR") {
+			width = data.readUInt32BE(0);
+			height = data.readUInt32BE(4);
+			assert.equal(data[8], 8);
+			assert.equal(data[9], 6);
+		} else if (type === "IDAT") {
+			idats.push(data);
+		}
+		offset += 12 + length;
+	}
+	const raw = inflateSync(Buffer.concat(idats));
+	const stride = width * 4;
+	const pixels = Buffer.alloc(stride * height);
+	for (let y = 0; y < height; y += 1) {
+		assert.equal(raw[y * (stride + 1)], 0);
+		raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
+	}
+	return { width, height, pixels };
+}
+
+function resvgPixels(view: Parameters<typeof timelineSvg>[0]): Buffer {
+	return new Resvg(timelineSvg(view), {
+		fitTo: { mode: "width", value: TIMELINE_WIDTH },
+		font: {
+			fontFiles: view.fontFile === undefined ? [] : [view.fontFile],
+			loadSystemFonts: false,
+			defaultFontFamily: FAMILY,
+		},
+		textRendering: 1,
+	})
+		.render()
+		.pixels;
 }
 
 test("実行時に予定名の字だけの部分フォントを作り、字が増えたときだけ作り直す", async () => {
@@ -55,6 +106,38 @@ test("本物の予定でタイムラインを描き、1フレームは数msで�
 		}
 		const perFrame = (performance.now() - started) / 20;
 		assert.ok(perFrame < 20, `1フレーム ${perFrame.toFixed(1)}ms`);
+		await fonts.dispose();
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("赤線の不透明度だけが変わるときは描き直さず、画素は resvg の描画と一致する", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "hey-font-"));
+	try {
+		const fonts = new FontManager({ cacheDir: dir, log: noop });
+		await fonts.ensure(STATIC_TEXT + events.map((event: { title: string }) => event.title).join(""));
+		const view = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin: 0, fontFile: fonts.path, bandSinceMs: FIXTURE_NOW_MS };
+		const renderer = new TimelineRenderer();
+		const first = renderer.png(view);
+		assert.equal(renderer.baseRenders, 1);
+		const later = view.nowMs + 100;
+		const second = renderer.png({ ...view, nowMs: later });
+		assert.equal(renderer.baseRenders, 1, "赤線だけが変わるときは予定や文字を描き直さない");
+		assert.notEqual(second, first, "赤線の不透明度は変わる");
+		assert.equal(decodePng(second).width, TIMELINE_WIDTH);
+		assert.equal(decodePng(second).height, TIMELINE_HEIGHT);
+		assert.deepEqual(decodePng(second).pixels, resvgPixels({ ...view, nowMs: later }), "画素は resvg の描画と同じ");
+		assert.deepEqual(decodePng(first).pixels, resvgPixels(view), "別の不透明度でも同じ");
+		const noBand = { ...view, events: [], status: "loading" as const };
+		assert.deepEqual(decodePng(renderer.png(noBand)).pixels, resvgPixels(noBand), "帯が無いときは赤線が下まで見える");
+		renderer.png({ ...view, nowMs: later, offsetMin: 30 });
+		assert.equal(renderer.baseRenders, 3, "見ている位置が変われば描き直す");
+		const pulseRenderer = new TimelineRenderer();
+		for (const delta of [500, 750, 2250]) {
+			const pulseView = { ...view, nowMs: view.nowMs + delta };
+			assert.deepEqual(decodePng(pulseRenderer.png(pulseView)).pixels, resvgPixels(pulseView), `不透明度 ${delta}ms でも同じ`);
+		}
 		await fonts.dispose();
 	} finally {
 		await rm(dir, { recursive: true, force: true });
@@ -149,4 +232,52 @@ test("帯の予定名は、その予定が帯に出た時刻から頭を止め�
 	assert.equal(x(FIXTURE_NOW_MS), "12.0", "出た瞬間は先頭");
 	assert.equal(x(FIXTURE_NOW_MS - 1000), "12.0", "先頭で止まっている間");
 	assert.notEqual(x(FIXTURE_NOW_MS - 4000), "12.0", "止まりが終われば流れる");
+});
+
+test("回すと前12時間と後7日の端で止まり、端からさらに回しても動かず、逆に回せば戻れる", () => {
+	assert.equal(moveOffset(MAX_OFFSET_MIN - 30, 1, 30), MAX_OFFSET_MIN);
+	assert.equal(moveOffset(MAX_OFFSET_MIN, 5, 120), MAX_OFFSET_MIN, "端からさらに回しても今に戻らない");
+	assert.equal(moveOffset(MAX_OFFSET_MIN - 60, 3, 120), MAX_OFFSET_MIN, "端をまたぐ回転も端で止まる");
+	assert.equal(moveOffset(MAX_OFFSET_MIN, -1, 30), MAX_OFFSET_MIN - 30, "逆に回せば戻れる");
+	assert.equal(moveOffset(MIN_OFFSET_MIN + 30, -1, 30), MIN_OFFSET_MIN);
+	assert.equal(moveOffset(MIN_OFFSET_MIN, -5, 120), MIN_OFFSET_MIN);
+	assert.equal(moveOffset(MIN_OFFSET_MIN, 1, 30), MIN_OFFSET_MIN + 30);
+});
+
+test("端の位置でも、描画と帯の判定は例外を出さず、端の日付を出す", () => {
+	const renderer = new TimelineRenderer();
+	for (const offsetMin of [MIN_OFFSET_MIN, MAX_OFFSET_MIN]) {
+		const view = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin, fontFile: undefined };
+		assert.deepEqual(pngSize(renderer.png(view)), { width: TIMELINE_WIDTH, height: TIMELINE_HEIGHT });
+		bandFocus(view);
+		assert.ok(timelineSvg(view).includes(dateLabel(FIXTURE_NOW_MS + offsetMin * 60000)));
+	}
+});
+
+// resvg は、画面の左外へ大きくはみ出した矩形と、右端にかかる clip-path つきの文字が同じグループにあると、
+// Rust の panic から abort してプロセスごと落ちる。落ちると例外では捕まえられないので、別プロセスで描いて終了状態を見る。
+test("画面の外へ大きくはみ出す予定と、右端にかかる短い予定があっても、resvg が落ちない", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "hey-edge-"));
+	try {
+		const fonts = new FontManager({ cacheDir: dir, log: noop });
+		await fonts.ensure(STATIC_TEXT + "ニコニ長い");
+		const hour = 60 * 60000;
+		const mk = (id: number, title: string, startMs: number, endMs: number): CalEvent => ({ id: `${id}@${startMs}`, title, startMs, endMs, allDay: false });
+		const cursorMs = FIXTURE_NOW_MS + 3 * 24 * hour;
+		const crafted = [
+			mk(1, "長い", FIXTURE_NOW_MS, FIXTURE_NOW_MS + 6 * 24 * hour),
+			mk(2, "ニコニ", cursorMs + 130 * 60000, cursorMs + 160 * 60000),
+		];
+		const offsets = [3 * 24 * 60, ...Array.from({ length: 24 }, (_, i) => MIN_OFFSET_MIN + i * 30 * 30)];
+		const svgs = offsets.map((offsetMin) => timelineSvg({ events: crafted, status: "ok", nowMs: FIXTURE_NOW_MS, offsetMin, fontFile: fonts.path }));
+		const input = join(dir, "svgs.json");
+		await writeFile(input, JSON.stringify({ svgs, font: fonts.path }));
+		const script = `const { Resvg } = require(process.argv[1]); const { svgs, font } = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+for (const svg of svgs) new Resvg(svg, { fitTo: { mode: "width", value: 200 }, font: { fontFiles: [font], loadSystemFonts: false, defaultFontFamily: "Arial Unicode MS" }, textRendering: 1 }).render();`;
+		const run = spawnSync(process.execPath, ["-e", script, createRequire(import.meta.url).resolve("@resvg/resvg-js"), input], { encoding: "utf8" });
+		assert.equal(run.status, 0, `signal=${run.signal} ${run.stderr.slice(0, 300)}`);
+		await fonts.dispose();
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
