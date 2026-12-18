@@ -10,7 +10,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { FAMILY, FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
-import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, TimelineRenderer, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, MIN_OFFSET_MIN, TimelineRenderer, moveOffset, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -229,4 +229,24 @@ test("帯の予定名は、その予定が帯に出た時刻から頭を止め�
 	assert.equal(x(FIXTURE_NOW_MS), "12.0", "出た瞬間は先頭");
 	assert.equal(x(FIXTURE_NOW_MS - 1000), "12.0", "先頭で止まっている間");
 	assert.notEqual(x(FIXTURE_NOW_MS - 4000), "12.0", "止まりが終われば流れる");
+});
+
+test("回すと前12時間と後7日の端で止まり、端からさらに回しても動かず、逆に回せば戻れる", () => {
+	assert.equal(moveOffset(MAX_OFFSET_MIN - 30, 1, 30), MAX_OFFSET_MIN);
+	assert.equal(moveOffset(MAX_OFFSET_MIN, 5, 120), MAX_OFFSET_MIN, "端からさらに回しても今に戻らない");
+	assert.equal(moveOffset(MAX_OFFSET_MIN - 60, 3, 120), MAX_OFFSET_MIN, "端をまたぐ回転も端で止まる");
+	assert.equal(moveOffset(MAX_OFFSET_MIN, -1, 30), MAX_OFFSET_MIN - 30, "逆に回せば戻れる");
+	assert.equal(moveOffset(MIN_OFFSET_MIN + 30, -1, 30), MIN_OFFSET_MIN);
+	assert.equal(moveOffset(MIN_OFFSET_MIN, -5, 120), MIN_OFFSET_MIN);
+	assert.equal(moveOffset(MIN_OFFSET_MIN, 1, 30), MIN_OFFSET_MIN + 30);
+});
+
+test("端の位置でも、描画と帯の判定は例外を出さず、端の日付を出す", () => {
+	const renderer = new TimelineRenderer();
+	for (const offsetMin of [MIN_OFFSET_MIN, MAX_OFFSET_MIN]) {
+		const view = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin, fontFile: undefined };
+		assert.deepEqual(pngSize(renderer.png(view)), { width: TIMELINE_WIDTH, height: TIMELINE_HEIGHT });
+		bandFocus(view);
+		assert.ok(timelineSvg(view).includes(dateLabel(FIXTURE_NOW_MS + offsetMin * 60000)));
+	}
 });

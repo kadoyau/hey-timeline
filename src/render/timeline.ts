@@ -17,6 +17,10 @@ export function tickMinutes(sinceLastRotateMs: number): number {
 }
 export const MIN_OFFSET_MIN = -12 * 60;
 export const MAX_OFFSET_MIN = 7 * 24 * 60;
+// 回して動かした先を、前12時間〜後7日の端で止める。端からさらに回しても動かず、逆に回せば戻れる。
+export function moveOffset(offsetMin: number, ticks: number, stepMin: number): number {
+	return Math.min(MAX_OFFSET_MIN, Math.max(MIN_OFFSET_MIN, offsetMin + ticks * stepMin));
+}
 // 見ている時刻の線。左に寄せて、先（右）を広く見せる。約-36分〜+144分。
 export const NOW_X = 40;
 const PULSE_PERIOD_MS = 3000;
