@@ -10,7 +10,7 @@ import streamDeck, {
 
 import { type FramePump, startFramePump } from "../frame-pump";
 import { fonts, store } from "../calendar/runtime";
-import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, bandFocus, timelinePng, tickMinutes } from "../render/timeline";
+import { MAX_OFFSET_MIN, MIN_OFFSET_MIN, TimelineRenderer, bandFocus, tickMinutes } from "../render/timeline";
 import { type ProbeSettings, parseFps } from "../settings";
 
 export const TIMELINE_DIAL_UUID = "dev.kadoyau.hey-streamdeck.timeline";
@@ -91,6 +91,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 	private start(id: string, action: { setFeedback(feedback: { canvas: string }): Promise<void>; coordinates: { column: number; row: number } }, view: DialView): void {
 		this.pumps.get(id)?.stop();
 		let band = { key: "", sinceMs: 0 };
+		const renderer = new TimelineRenderer();
 		this.pumps.set(
 			id,
 			startFramePump({
@@ -106,7 +107,7 @@ export class TimelineDial extends SingletonAction<ProbeSettings> {
 					if (key !== band.key) {
 						band = { key, sinceMs: nowMs };
 					}
-					return timelinePng({ events: snapshot.events, status: snapshot.status, nowMs, offsetMin: view.offsetMin, fontFile: fonts.path, bandSinceMs: band.sinceMs });
+					return renderer.png({ events: snapshot.events, status: snapshot.status, nowMs, offsetMin: view.offsetMin, fontFile: fonts.path, bandSinceMs: band.sinceMs });
 				},
 				publish: (image) => action.setFeedback({ canvas: image }),
 				detail: () => ` offsetMin=${view.offsetMin}`,

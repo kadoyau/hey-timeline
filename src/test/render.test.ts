@@ -3,11 +3,14 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { inflateSync } from "node:zlib";
 
-import { FontManager } from "../calendar/font";
+import { Resvg } from "@resvg/resvg-js";
+
+import { FAMILY, FontManager } from "../calendar/font";
 import { dateLabel } from "../calendar/time";
 import { STATIC_TEXT } from "../render/text";
-import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
+import { MARQUEE_PAUSE_MS, MAX_OFFSET_MIN, TimelineRenderer, bandFocus, TIMELINE_HEIGHT, TIMELINE_WIDTH, focusEvent, marqueeOffsetPx, tickMinutes, timelinePng, timelineSvg } from "../render/timeline";
 import { FIXTURE_NOW_MS, jst, sampleEvents } from "./fixture";
 
 const events = sampleEvents();
@@ -17,6 +20,51 @@ function pngSize(image: string): { width: number; height: number } {
 	const png = Buffer.from(image.slice("data:image/png;base64,".length), "base64");
 	assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
 	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+function decodePng(image: string): { width: number; height: number; pixels: Buffer } {
+	const png = Buffer.from(image.slice("data:image/png;base64,".length), "base64");
+	assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+	let offset = 8;
+	let width = 0;
+	let height = 0;
+	const idats: Buffer[] = [];
+	while (offset < png.length) {
+		const length = png.readUInt32BE(offset);
+		const type = png.subarray(offset + 4, offset + 8).toString("ascii");
+		const data = png.subarray(offset + 8, offset + 8 + length);
+		if (type === "IHDR") {
+			width = data.readUInt32BE(0);
+			height = data.readUInt32BE(4);
+			assert.equal(data[8], 8);
+			assert.equal(data[9], 6);
+		} else if (type === "IDAT") {
+			idats.push(data);
+		}
+		offset += 12 + length;
+	}
+	const raw = inflateSync(Buffer.concat(idats));
+	const stride = width * 4;
+	const pixels = Buffer.alloc(stride * height);
+	for (let y = 0; y < height; y += 1) {
+		assert.equal(raw[y * (stride + 1)], 0);
+		raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
+	}
+	return { width, height, pixels };
+}
+
+function resvgPixels(view: Parameters<typeof timelineSvg>[0]): Buffer {
+	return new Resvg(timelineSvg(view), {
+		fitTo: { mode: "width", value: TIMELINE_WIDTH },
+		font: {
+			fontFiles: view.fontFile === undefined ? [] : [view.fontFile],
+			loadSystemFonts: false,
+			defaultFontFamily: FAMILY,
+		},
+		textRendering: 1,
+	})
+		.render()
+		.pixels;
 }
 
 test("実行時に予定名の字だけの部分フォントを作り、字が増えたときだけ作り直す", async () => {
@@ -55,6 +103,38 @@ test("本物の予定でタイムラインを描き、1フレームは数msで�
 		}
 		const perFrame = (performance.now() - started) / 20;
 		assert.ok(perFrame < 20, `1フレーム ${perFrame.toFixed(1)}ms`);
+		await fonts.dispose();
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("赤線の不透明度だけが変わるときは描き直さず、画素は resvg の描画と一致する", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "hey-font-"));
+	try {
+		const fonts = new FontManager({ cacheDir: dir, log: noop });
+		await fonts.ensure(STATIC_TEXT + events.map((event: { title: string }) => event.title).join(""));
+		const view = { events, status: "ok" as const, nowMs: FIXTURE_NOW_MS, offsetMin: 0, fontFile: fonts.path, bandSinceMs: FIXTURE_NOW_MS };
+		const renderer = new TimelineRenderer();
+		const first = renderer.png(view);
+		assert.equal(renderer.baseRenders, 1);
+		const later = view.nowMs + 100;
+		const second = renderer.png({ ...view, nowMs: later });
+		assert.equal(renderer.baseRenders, 1, "赤線だけが変わるときは予定や文字を描き直さない");
+		assert.notEqual(second, first, "赤線の不透明度は変わる");
+		assert.equal(decodePng(second).width, TIMELINE_WIDTH);
+		assert.equal(decodePng(second).height, TIMELINE_HEIGHT);
+		assert.deepEqual(decodePng(second).pixels, resvgPixels({ ...view, nowMs: later }), "画素は resvg の描画と同じ");
+		assert.deepEqual(decodePng(first).pixels, resvgPixels(view), "別の不透明度でも同じ");
+		const noBand = { ...view, events: [], status: "loading" as const };
+		assert.deepEqual(decodePng(renderer.png(noBand)).pixels, resvgPixels(noBand), "帯が無いときは赤線が下まで見える");
+		renderer.png({ ...view, nowMs: later, offsetMin: 30 });
+		assert.equal(renderer.baseRenders, 3, "見ている位置が変われば描き直す");
+		const pulseRenderer = new TimelineRenderer();
+		for (const delta of [500, 750, 2250]) {
+			const pulseView = { ...view, nowMs: view.nowMs + delta };
+			assert.deepEqual(decodePng(pulseRenderer.png(pulseView)).pixels, resvgPixels(pulseView), `不透明度 ${delta}ms でも同じ`);
+		}
 		await fonts.dispose();
 	} finally {
 		await rm(dir, { recursive: true, force: true });

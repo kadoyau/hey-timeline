@@ -5,30 +5,13 @@ import subsetFont from "subset-font";
 
 export const SOURCE_FONT = "/System/Library/Fonts/Supplemental/Arial Unicode.ttf";
 export const FAMILY = "Arial Unicode MS";
-const BASE_RANGES: readonly (readonly [number, number])[] = [
-	[0x20, 0x7e],
-	[0xa0, 0xff],
-	[0x2010, 0x206f],
-	[0x3000, 0x30ff],
-	[0xff00, 0xffef],
-];
 const MAX_CHARS = 3000;
-
-function baseChars(): Set<string> {
-	const chars = new Set<string>();
-	for (const [from, to] of BASE_RANGES) {
-		for (let code = from; code <= to; code += 1) {
-			chars.add(String.fromCodePoint(code));
-		}
-	}
-	return chars;
-}
 
 // 描画に使う字だけのフォントを、実行時に作る。
 // resvg は1回ごとにフォントを読み直すので、フォントが小さいほど描画が速い。
 export class FontManager {
 	private current: string | undefined;
-	private chars = baseChars();
+	private chars = new Set<string>();
 	private built = false;
 	private serial = 0;
 	private queue: Promise<unknown> = Promise.resolve();
@@ -48,13 +31,14 @@ export class FontManager {
 	}
 
 	private async build(text: string): Promise<boolean> {
-		const missing = [...text].filter((char) => !this.chars.has(char) && char.codePointAt(0)! > 0x1f);
+		const needed = [...text].filter((char) => char.codePointAt(0)! > 0x1f);
+		const missing = needed.filter((char) => !this.chars.has(char));
 		if (this.built && missing.length === 0) {
 			return false;
 		}
 		const started = performance.now();
-		const next = this.chars.size + missing.length > MAX_CHARS ? baseChars() : new Set(this.chars);
-		for (const char of missing) {
+		const next = this.chars.size + missing.length > MAX_CHARS ? new Set<string>() : new Set(this.chars);
+		for (const char of needed) {
 			next.add(char);
 		}
 		try {

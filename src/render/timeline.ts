@@ -1,3 +1,5 @@
+import { deflateSync } from "node:zlib";
+
 import { Resvg } from "@resvg/resvg-js";
 
 import { FAMILY } from "../calendar/font";
@@ -113,12 +115,15 @@ function centered(lines: readonly string[]): string {
 		.join("");
 }
 
-export function timelineSvg(view: TimelineView): string {
+export function pulseOpacity(nowMs: number): number {
+	return 0.4 + 0.6 * (0.5 + 0.5 * Math.sin((2 * Math.PI * nowMs) / PULSE_PERIOD_MS));
+}
+
+export function timelineSvg(view: TimelineView, options: { pulse?: boolean } = {}): string {
 	const cursorMs = view.nowMs + view.offsetMin * MINUTE_MS;
 	const viewStartMs = cursorMs - (NOW_X / PX_PER_MIN) * MINUTE_MS;
 	const viewEndMs = viewStartMs + WINDOW_MINUTES * MINUTE_MS;
 	const xOf = (ms: number): number => NOW_X + ((ms - cursorMs) / MINUTE_MS) * PX_PER_MIN;
-	const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin((2 * Math.PI * view.nowMs) / PULSE_PERIOD_MS));
 
 	// 30分ごとの目盛り。日本は固定で +9時間なので、正時は UTC の30分刻みと同じ位置になる。
 	const marks: string[] = [];
@@ -191,8 +196,8 @@ export function timelineSvg(view: TimelineView): string {
     ${marks.join("")}
     ${blocks}
     ${allDayBars}
-    <rect x="${NOW_X - 1}" y="8" width="2" height="64" fill="#ff5a4d" opacity="${pulse.toFixed(3)}"/>
   </g>
+  ${options.pulse === false ? "" : `<rect x="${NOW_X - 1}" y="8" width="2" height="64" fill="#ff5a4d" opacity="${pulseOpacity(view.nowMs).toFixed(3)}"/>`}
   ${band}${overlay}${stale}${dateText}
   <defs>
     <clipPath id="bandClip"><rect x="${BAND_TEXT_X}" y="${BAND_TOP}" width="${BAND_TEXT_WIDTH}" height="${TIMELINE_HEIGHT - BAND_TOP}"/></clipPath>
@@ -202,17 +207,142 @@ export function timelineSvg(view: TimelineView): string {
 </svg>`;
 }
 
+const STRIDE = TIMELINE_WIDTH * 4;
+const SCANLINE_STRIDE = STRIDE + 1;
+const PULSE_RGB = [255, 90, 77] as const;
+const PULSE_NORMALIZED = PULSE_RGB.map((c) => Math.fround(c / 255));
+const PULSE_X = NOW_X - 1;
+const PULSE_Y = 8;
+const PULSE_HEIGHT = 64;
+const PULSE_WIDTH = 2;
+const U8_TO_F32 = Math.fround(1 / 255);
+
+function roundToEven(value: number): number {
+	const floor = Math.floor(value);
+	const fraction = value - floor;
+	if (fraction < 0.5) {
+		return floor;
+	}
+	if (fraction > 0.5) {
+		return floor + 1;
+	}
+	return floor % 2 === 0 ? floor : floor + 1;
+}
+
+// resvg (tiny-skia) は、色を 0..1 の f32 にしてから source-over し、255 倍して
+// 最近接偶数へ丸める。画素単位の実装と一致させるため、同じ順序で計算する。
+function blendChannel(dst: number, src: number, inverse: number): number {
+	const d = Math.fround(dst * U8_TO_F32);
+	const out = Math.fround(Math.fround(d * inverse) + src);
+	return roundToEven(Math.fround(out * 255));
+}
+
+function applyPulse(raw: Buffer, opacity: number, bottom: number): void {
+	if (opacity <= 0) {
+		return;
+	}
+	const alpha = Math.fround(opacity);
+	const inverse = Math.fround(1 - alpha);
+	const source = PULSE_NORMALIZED.map((c) => Math.fround(c * alpha));
+	for (let y = PULSE_Y; y < Math.min(bottom, PULSE_Y + PULSE_HEIGHT); y += 1) {
+		const row = y * SCANLINE_STRIDE + 1;
+		for (let x = PULSE_X; x < PULSE_X + PULSE_WIDTH; x += 1) {
+			const offset = row + x * 4;
+			for (let channel = 0; channel < 3; channel += 1) {
+				raw[offset + channel] = blendChannel(raw[offset + channel]!, source[channel]!, inverse);
+			}
+		}
+	}
+}
+
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n += 1) {
+	let c = n;
+	for (let k = 0; k < 8; k += 1) {
+		c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+	}
+	CRC_TABLE[n] = c >>> 0;
+}
+
+function crc32(bytes: Buffer): number {
+	let crc = 0xffffffff;
+	for (let i = 0; i < bytes.length; i += 1) {
+		crc = CRC_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+	}
+	return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+	const head = Buffer.alloc(8);
+	head.writeUInt32BE(data.length, 0);
+	head.write(type, 4, "ascii");
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+	return Buffer.concat([head, data, crc]);
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_IHDR = (() => {
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(TIMELINE_WIDTH, 0);
+	ihdr.writeUInt32BE(TIMELINE_HEIGHT, 4);
+	ihdr[8] = 8;
+	ihdr[9] = 6;
+	return pngChunk("IHDR", ihdr);
+})();
+const PNG_IEND = pngChunk("IEND", Buffer.alloc(0));
+
+// フィルタなしの走査線（各行の先頭に 0）を PNG にする。
+function encodePng(raw: Buffer): Buffer {
+	const idat = deflateSync(raw, { level: 1 });
+	return Buffer.concat([PNG_SIGNATURE, PNG_IHDR, pngChunk("IDAT", idat), PNG_IEND]);
+}
+
+type CachedBase = {
+	svg: string;
+	fontFile: string | undefined;
+	raw: Buffer;
+};
+
+// 変わらない部分（枠、予定、文字）は描き直さず、毎フレーム変わる赤線だけを画素に足す。
+export class TimelineRenderer {
+	private cache: CachedBase | undefined;
+	private readonly raw = Buffer.alloc(SCANLINE_STRIDE * TIMELINE_HEIGHT);
+	baseRenders = 0;
+
+	png(view: TimelineView): string {
+		const svg = timelineSvg(view, { pulse: false });
+		let cached = this.cache;
+		if (cached === undefined || cached.svg !== svg || cached.fontFile !== view.fontFile) {
+			const pixels = new Resvg(svg, {
+				fitTo: { mode: "width", value: TIMELINE_WIDTH },
+				font: {
+					fontFiles: view.fontFile === undefined ? [] : [view.fontFile],
+					loadSystemFonts: false,
+					defaultFontFamily: FAMILY,
+				},
+				textRendering: 1,
+			})
+				.render()
+				.pixels;
+			const raw = Buffer.alloc(SCANLINE_STRIDE * TIMELINE_HEIGHT);
+			for (let y = 0; y < TIMELINE_HEIGHT; y += 1) {
+				raw[y * SCANLINE_STRIDE] = 0;
+				pixels.copy(raw, y * SCANLINE_STRIDE + 1, y * STRIDE, (y + 1) * STRIDE);
+			}
+			cached = { svg, fontFile: view.fontFile, raw };
+			this.cache = cached;
+			this.baseRenders += 1;
+		}
+		cached.raw.copy(this.raw);
+		const bottom = bandFocus(view) === undefined ? TIMELINE_HEIGHT : BAND_TOP;
+		applyPulse(this.raw, Number(pulseOpacity(view.nowMs).toFixed(3)), bottom);
+		return `data:image/png;base64,${encodePng(this.raw).toString("base64")}`;
+	}
+}
+
+const defaultRenderer = new TimelineRenderer();
+
 export function timelinePng(view: TimelineView): string {
-	const png = new Resvg(timelineSvg(view), {
-		fitTo: { mode: "width", value: TIMELINE_WIDTH },
-		font: {
-			fontFiles: view.fontFile === undefined ? [] : [view.fontFile],
-			loadSystemFonts: false,
-			defaultFontFamily: FAMILY,
-		},
-		textRendering: 1,
-	})
-		.render()
-		.asPng();
-	return `data:image/png;base64,${png.toString("base64")}`;
+	return defaultRenderer.png(view);
 }
